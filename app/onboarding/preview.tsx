@@ -1,15 +1,16 @@
 import { useMemo } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 
 import { BriefingCard } from '@/components/BriefingListRow';
 import { Button } from '@/components/Button';
 import { Screen } from '@/components/Screen';
 import { getToolInfo } from '@/constants/tools';
-import { spacing } from '@/constants/theme';
+import { colors, spacing, typography } from '@/constants/theme';
 import { usePrefs } from '@/context/PrefsProvider';
+import { useUpdates } from '@/context/UpdatesProvider';
 import type { Role, ToolId, Update } from '@/data/types';
-import { getUpdates, roleLabel } from '@/data/updates';
+import { roleLabel } from '@/data/updates';
 
 function toolList(ids: ToolId[]) {
   const names = ids.map((id) => getToolInfo(id)?.name ?? id);
@@ -26,8 +27,8 @@ function audience(role: Role) {
 }
 
 /** Prefer one card per selected tool, then fill up to 3. */
-function previewUpdates(tools: ToolId[], limit = 3): Update[] {
-  const matched = getUpdates().filter((update) => tools.includes(update.toolId));
+function previewUpdates(items: Update[], tools: ToolId[], limit = 3): Update[] {
+  const matched = items.filter((update) => tools.includes(update.toolId));
   const unique: Update[] = [];
   const seen = new Set<ToolId>();
 
@@ -49,10 +50,13 @@ function previewUpdates(tools: ToolId[], limit = 3): Update[] {
 
 export default function PreviewScreen() {
   const { prefs, setPrefs } = usePrefs();
-  const updates = useMemo(
-    () => previewUpdates(prefs.tools, 3),
-    [prefs.tools]
+  const { updates, status } = useUpdates();
+  const preview = useMemo(
+    () => previewUpdates(updates, prefs.tools, 3),
+    [prefs.tools, updates]
   );
+  const waiting = preview.length === 0 && status === 'loading';
+  const failed = preview.length === 0 && status === 'error';
 
   const onContinue = () => {
     if (prefs.tools.length <= 1) {
@@ -70,8 +74,14 @@ export default function PreviewScreen() {
       edges={['left', 'right']}
       footer={<Button label="Continue" onPress={onContinue} />}
     >
+      {waiting ? (
+        <Text style={styles.status}>Loading updates…</Text>
+      ) : null}
+      {failed ? (
+        <Text style={styles.status}>Couldn&apos;t load updates.</Text>
+      ) : null}
       <View style={styles.list}>
-        {updates.map((update) => (
+        {preview.map((update) => (
           <BriefingCard
             key={update.id}
             update={update}
@@ -87,5 +97,9 @@ export default function PreviewScreen() {
 const styles = StyleSheet.create({
   list: {
     gap: spacing.md,
+  },
+  status: {
+    ...typography.body,
+    color: colors.mutedForeground,
   },
 });

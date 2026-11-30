@@ -19,6 +19,7 @@ import { DateJumpMenu } from '@/components/DateJumpMenu';
 import { GlassChevronButton } from '@/components/GlassChevronButton';
 import { Capybara } from '@/components/Mascot/Capybara';
 import { usePrefs } from '@/context/PrefsProvider';
+import { useUpdates } from '@/context/UpdatesProvider';
 import {
   colors,
   fonts,
@@ -219,12 +220,35 @@ function DayBody({
   role: Role;
   tools: ToolId[];
 }) {
+  const { updates, status, error, retry } = useUpdates();
   const briefing = useMemo(() => {
-    const forRole = getBriefingForDay(iso, role, 5);
+    const forRole = getBriefingForDay(updates, iso, role, 5);
     if (tools.length === 0) return forRole;
     const forTools = forRole.filter((update) => tools.includes(update.toolId));
     return forTools.length > 0 ? forTools : forRole;
-  }, [iso, role, tools]);
+  }, [iso, role, tools, updates]);
+
+  if (updates.length === 0 && status === 'loading') {
+    return (
+      <View style={[styles.quietWrap, { paddingBottom: tabBarClearance }]}>
+        <Text style={styles.heroCentered}>Loading updates…</Text>
+      </View>
+    );
+  }
+
+  if (updates.length === 0 && status === 'error') {
+    return (
+      <View style={[styles.quietWrap, { paddingBottom: tabBarClearance }]}>
+        <Text style={styles.heroCentered}>Couldn&apos;t load updates</Text>
+        <Text style={styles.quietSub}>
+          {error ?? 'Check your connection and try again.'}
+        </Text>
+        <View style={styles.archiveCta}>
+          <Button label="Try again" onPress={retry} />
+        </View>
+      </View>
+    );
+  }
   const quiet = briefing.length === 0;
   const isToday = iso === todayIso();
   const summary =
