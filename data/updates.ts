@@ -1,49 +1,65 @@
-import { addDays, startOfDay, toIso } from '@/lib/dates';
+import { isToolId } from '@/lib/prefs';
+import { supabase } from '@/lib/supabase';
 
-import rawUpdates from './updates.json';
 import type { Impact, Role, Update } from './types';
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+const ROLES: readonly Role[] = [
+  'designer',
+  'engineer',
+  'product',
+  'founder',
+  'other',
+];
 
-function parseLocalIso(iso: string) {
-  const y = Number(iso.slice(0, 4));
-  const m = Number(iso.slice(5, 7));
-  const d = Number(iso.slice(8, 10));
-  return new Date(y, m - 1, d, 12, 0, 0, 0);
-}
+const IMPACTS: readonly Impact[] = ['Big', 'Useful', 'Minor'];
 
-function rawList(): Update[] {
-  const data = rawUpdates as Update[] | { default: Update[] };
-  return Array.isArray(data) ? data : data.default;
-}
+type UpdateRow = {
+  source_key: string;
+  tool_id: string;
+  tool_name: string;
+  title: string;
+  summary: string;
+  body: string;
+  published_at: string;
+  published_hour: number;
+  impact: string;
+  for_you: unknown;
+  changes: string[] | null;
+  steps: string[] | null;
+  prompt: string | null;
+  source_url: string;
+  relevance: unknown;
+  roles: string[] | null;
+  tags: string[] | null;
+};
 
-/** Newest briefing uses the same local “today” as the Today pager. */
-export function getUpdates(): Update[] {
-  const items = rawList();
-  if (items.length === 0) return [];
+export const DEFAULT_ROLE: Role = 'designer';
 
-  const origin = startOfDay();
-  const latest = items.reduce(
-    (max, update) => (update.publishedAt > max ? update.publishedAt : max),
-    items[0].publishedAt
-  );
-  const latestNoon = parseLocalIso(latest);
-
-  return items.map((update) => {
-    const daysAgo = Math.round(
-      (latestNoon.getTime() - parseLocalIso(update.publishedAt).getTime()) /
-        DAY_MS
+/** Newest first, capped so a future ingest can't dump an unbounded catalog. */
+export async function fetchUpdates(): Promise<Update[]> {
+  if (!supabase) {
+    throw new Error(
+      'Supabase is not configured. Set EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY.'
     );
-    return {
-      ...update,
-      publishedAt: toIso(addDays(origin, -daysAgo)),
-    };
-  });
+  }
+
+  const { data, error } = await supabase
+    .from('updates')
+    .select(
+      'source_key, tool_id, tool_name, title, summary, body, published_at, published_hour, impact, for_you, changes, steps, prompt, source_url, relevance, roles, tags'
+    )
+    .order('published_at', { ascending: false })
+    .order('published_hour', { ascending: true })
+    .limit(200);
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  return ((data ?? []) as UpdateRow[]).map(toUpdate);
 }
 
-/** Earliest published day in the user’s briefing history. */
-export function firstUpdateIso(): string | null {
-  const items = getUpdates();
+export function firstUpdateIso(items: Update[]): string | null {
   if (items.length === 0) return null;
   return items.reduce(
     (min, update) => (update.publishedAt < min ? update.publishedAt : min),
@@ -51,16 +67,16 @@ export function firstUpdateIso(): string | null {
   );
 }
 
-export const DEFAULT_ROLE: Role = 'designer';
-
-export function getUpdateById(id: string): Update | undefined {
-  return getUpdates().find((update) => update.id === id);
+export function getUpdateById(items: Update[], id: string): Update | undefined {
+  return items.find((update) => update.id === id);
 }
 
-export function getUpdatesGroupedByDate(): { date: string; items: Update[] }[] {
+export function getUpdatesGroupedByDate(
+  items: Update[]
+): { date: string; items: Update[] }[] {
   const byDate = new Map<string, Update[]>();
 
-  for (const update of getUpdates()) {
+  for (const update of items) {
     const list = byDate.get(update.publishedAt) ?? [];
     list.push(update);
     byDate.set(update.publishedAt, list);
@@ -68,20 +84,21 @@ export function getUpdatesGroupedByDate(): { date: string; items: Update[] }[] {
 
   return Array.from(byDate.entries())
     .sort(([a], [b]) => (a < b ? 1 : -1))
-    .map(([date, items]) => ({ date, items }));
+    .map(([date, grouped]) => ({ date, items: grouped }));
 }
 
 /** Role-filtered briefing for a day. Big → Useful → Minor, then relevance. Max 5. */
 export function getBriefingForDay(
+  items: Update[],
   isoDate: string,
   role: Role,
   limit = 5
 ): Update[] {
-  return getUpdates()
-    .filter((u) => {
-      if (u.publishedAt !== isoDate) return false;
+  return items
+    .filter((update) => {
+      if (update.publishedAt !== isoDate) return false;
       if (role === 'other') return true;
-      return u.roles.includes(role) || Boolean(u.forYou[role]);
+      return update.roles.includes(role) || Boolean(update.forYou[role]);
     })
     .sort(
       (a, b) =>
@@ -93,21 +110,16 @@ export function getBriefingForDay(
 
 /** Next item in the same day's briefing after this update (same role order). */
 export function getNextInBriefing(
+  items: Update[],
   updateId: string,
   role: Role
 ): Update | undefined {
-  const current = getUpdateById(updateId);
+  const current = getUpdateById(items, updateId);
   if (!current) return undefined;
-  const dayList = getBriefingForDay(current.publishedAt, role, 5);
-  const index = dayList.findIndex((u) => u.id === updateId);
+  const dayList = getBriefingForDay(items, current.publishedAt, role, 5);
+  const index = dayList.findIndex((update) => update.id === updateId);
   if (index < 0 || index >= dayList.length - 1) return undefined;
   return dayList[index + 1];
-}
-
-function impactRank(impact: Impact): number {
-  if (impact === 'Big') return 3;
-  if (impact === 'Useful') return 2;
-  return 1;
 }
 
 export function formatTimeAgo(
@@ -164,4 +176,88 @@ export function briefingMetaLine(count: number): string {
   const read = minutes === 1 ? '1 min read' : `${minutes} min read`;
   const updates = count === 1 ? '1 update' : `${count} updates`;
   return `${read} · ${updates}`;
+}
+
+function toUpdate(row: UpdateRow): Update {
+  if (!isToolId(row.tool_id)) {
+    throw new Error(`Unknown tool_id “${row.tool_id}” on ${row.source_key}.`);
+  }
+  if (!isImpact(row.impact)) {
+    throw new Error(`Unknown impact “${row.impact}” on ${row.source_key}.`);
+  }
+
+  const publishedAt = String(row.published_at).slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(publishedAt)) {
+    throw new Error(`Bad published_at on ${row.source_key}.`);
+  }
+
+  const publishedHour = Number(row.published_hour);
+  if (!Number.isInteger(publishedHour) || publishedHour < 0 || publishedHour > 23) {
+    throw new Error(`Bad published_hour on ${row.source_key}.`);
+  }
+
+  const steps = asStringArray(row.steps);
+
+  return {
+    id: row.source_key,
+    toolId: row.tool_id,
+    toolName: row.tool_name,
+    title: row.title,
+    summary: row.summary,
+    body: row.body,
+    publishedAt,
+    publishedHour,
+    impact: row.impact,
+    forYou: asRoleStrings(row.for_you),
+    changes: asStringArray(row.changes),
+    steps: steps.length > 0 ? steps : undefined,
+    prompt: row.prompt ?? undefined,
+    sourceUrl: row.source_url,
+    relevance: asRoleNumbers(row.relevance),
+    roles: asRoles(row.roles),
+    tags: asStringArray(row.tags),
+  };
+}
+
+function isImpact(value: string): value is Impact {
+  return (IMPACTS as readonly string[]).includes(value);
+}
+
+function isRole(value: string): value is Role {
+  return (ROLES as readonly string[]).includes(value);
+}
+
+function asStringArray(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((item): item is string => typeof item === 'string');
+}
+
+function asRoles(value: unknown): Role[] {
+  return asStringArray(value).filter(isRole);
+}
+
+function asRoleStrings(value: unknown): Partial<Record<Role, string>> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const out: Partial<Record<Role, string>> = {};
+  for (const [key, entry] of Object.entries(value)) {
+    if (isRole(key) && typeof entry === 'string') out[key] = entry;
+  }
+  return out;
+}
+
+function asRoleNumbers(value: unknown): Partial<Record<Role, number>> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const out: Partial<Record<Role, number>> = {};
+  for (const [key, entry] of Object.entries(value)) {
+    if (isRole(key) && typeof entry === 'number' && Number.isFinite(entry)) {
+      out[key] = entry;
+    }
+  }
+  return out;
+}
+
+function impactRank(impact: Impact): number {
+  if (impact === 'Big') return 3;
+  if (impact === 'Useful') return 2;
+  return 1;
 }

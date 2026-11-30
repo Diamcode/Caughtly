@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 
+import { Button } from '@/components/Button';
 import { GlassChevronButton } from '@/components/GlassChevronButton';
 import { Screen } from '@/components/Screen';
 import { UpdateCard } from '@/components/UpdateCard';
@@ -13,7 +14,8 @@ import {
   typography,
 } from '@/constants/theme';
 import { usePrefs } from '@/context/PrefsProvider';
-import { firstUpdateIso, getUpdates } from '@/data/updates';
+import { useUpdates } from '@/context/UpdatesProvider';
+import { firstUpdateIso } from '@/data/updates';
 import {
   canAdvanceMonth,
   canRetreatMonth,
@@ -36,7 +38,9 @@ export default function CalendarScreen() {
   const { prefs } = usePrefs();
 
   const today = todayIso();
-  const updates = useMemo(() => getUpdates(), [today]);
+  const { updates, status, error, retry } = useUpdates();
+  const catalogLoading = updates.length === 0 && status === 'loading';
+  const catalogError = updates.length === 0 && status === 'error';
   const followed = useMemo(
     () => activeTools(prefs),
     [prefs.isPro, prefs.tools, prefs.trackedTool]
@@ -68,7 +72,7 @@ export default function CalendarScreen() {
     month: 'long',
     year: 'numeric',
   });
-  const earliestIso = firstUpdateIso();
+  const earliestIso = firstUpdateIso(updates);
   const canGoForward = canAdvanceMonth(cursor);
   const canGoBack = canRetreatMonth(cursor, earliestIso);
 
@@ -78,6 +82,19 @@ export default function CalendarScreen() {
       <Text style={styles.sub}>
         Look back anytime. Today is as far ahead as it goes.
       </Text>
+
+      {catalogLoading ? (
+        <Text style={styles.status}>Loading updates…</Text>
+      ) : null}
+      {catalogError ? (
+        <View style={styles.empty}>
+          <Text style={styles.emptyTitle}>Couldn&apos;t load updates</Text>
+          <Text style={styles.emptyBody}>
+            {error ?? 'Check your connection and try again.'}
+          </Text>
+          <Button label="Try again" onPress={retry} />
+        </View>
+      ) : null}
 
       <View style={styles.calCard}>
         <View style={styles.calHeader}>
@@ -164,7 +181,7 @@ export default function CalendarScreen() {
         </View>
       </View>
 
-      {selectedIso ? (
+      {catalogLoading || catalogError ? null : selectedIso ? (
         <View style={styles.daySection}>
           <Text style={styles.daySectionTitle}>
             {formatLong(selectedIso)}
@@ -238,6 +255,10 @@ const styles = StyleSheet.create({
     ...typography.body,
     color: colors.mutedForeground,
     marginTop: -spacing.sm,
+  },
+  status: {
+    ...typography.body,
+    color: colors.mutedForeground,
   },
   calCard: {
     backgroundColor: colors.card,

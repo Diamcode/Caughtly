@@ -4,10 +4,12 @@ import * as WebBrowser from 'expo-web-browser';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 
+import { Button } from '@/components/Button';
 import { Screen } from '@/components/Screen';
 import { colors, fonts, radius, spacing, typography } from '@/constants/theme';
 import { getToolColor } from '@/constants/tools';
 import { usePrefs } from '@/context/PrefsProvider';
+import { useUpdates } from '@/context/UpdatesProvider';
 import type { Role } from '@/data/types';
 import {
   formatTimeAgo,
@@ -21,13 +23,34 @@ export default function UpdateDetailScreen() {
     role?: string;
   }>();
   const { prefs } = usePrefs();
+  const { updates, status, error, retry } = useUpdates();
   const role = (roleParam as Role) || prefs.role;
-  const update = getUpdateById(id);
+  const updateId = typeof id === 'string' ? id : '';
+  const update = getUpdateById(updates, updateId);
 
   if (!update) {
+    if (status === 'loading') {
+      return (
+        <Screen title="Update">
+          <Text style={styles.muted}>Loading updates…</Text>
+        </Screen>
+      );
+    }
+    if (status === 'error') {
+      return (
+        <Screen title="Update">
+          <Text style={styles.muted}>
+            {error ?? 'Could not load updates.'}
+          </Text>
+          <View style={styles.retry}>
+            <Button label="Try again" onPress={retry} />
+          </View>
+        </Screen>
+      );
+    }
     return (
       <Screen title="Not found">
-        <Text style={styles.muted}>No update with id “{id}”.</Text>
+        <Text style={styles.muted}>No update with id “{updateId}”.</Text>
       </Screen>
     );
   }
@@ -35,7 +58,7 @@ export default function UpdateDetailScreen() {
   const forYou = update.forYou[role] ?? update.summary;
   const timeAgo = formatTimeAgo(update.publishedAt, update.publishedHour);
   const { ink } = getToolColor(update.toolId);
-  const next = getNextInBriefing(update.id, role);
+  const next = getNextInBriefing(updates, update.id, role);
 
   const copyPrompt = async () => {
     if (!update.prompt) return;
@@ -269,6 +292,10 @@ const styles = StyleSheet.create({
   muted: {
     ...typography.body,
     color: colors.mutedForeground,
+  },
+  retry: {
+    marginTop: spacing.lg,
+    alignSelf: 'stretch',
   },
   pressed: {
     opacity: 0.75,

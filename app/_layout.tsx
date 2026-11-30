@@ -11,6 +11,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import 'react-native-reanimated';
 
 import { PrefsProvider } from '@/context/PrefsProvider';
+import { UpdatesProvider } from '@/context/UpdatesProvider';
 import { colors } from '@/constants/theme';
 
 SplashScreen.preventAutoHideAsync();
@@ -43,29 +44,31 @@ export default function RootLayout() {
 
   return (
     <PrefsProvider>
-      <GestureHandlerRootView style={{ flex: 1 }}>
-        <StatusBar style="dark" />
-        <Stack
-          screenOptions={{
-            headerStyle: { backgroundColor: colors.background },
-            headerTintColor: colors.foreground,
-            headerShadowVisible: false,
-            contentStyle: { backgroundColor: colors.background },
-          }}
-        >
-          <Stack.Screen name="index" options={{ headerShown: false }} />
-          <Stack.Screen name="onboarding" options={{ headerShown: false }} />
-          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-          <Stack.Screen
-            name="update/[id]"
-            options={{ title: 'Update', presentation: 'card' }}
-          />
-          <Stack.Screen
-            name="paywall"
-            options={{ title: '', presentation: 'modal', headerShown: false }}
-          />
-        </Stack>
-      </GestureHandlerRootView>
+      <UpdatesProvider>
+        <GestureHandlerRootView style={{ flex: 1 }}>
+          <StatusBar style="dark" />
+          <Stack
+            screenOptions={{
+              headerStyle: { backgroundColor: colors.background },
+              headerTintColor: colors.foreground,
+              headerShadowVisible: false,
+              contentStyle: { backgroundColor: colors.background },
+            }}
+          >
+            <Stack.Screen name="index" options={{ headerShown: false }} />
+            <Stack.Screen name="onboarding" options={{ headerShown: false }} />
+            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+            <Stack.Screen
+              name="update/[id]"
+              options={{ title: 'Update', presentation: 'card' }}
+            />
+            <Stack.Screen
+              name="paywall"
+              options={{ title: '', presentation: 'modal', headerShown: false }}
+            />
+          </Stack>
+        </GestureHandlerRootView>
+      </UpdatesProvider>
     </PrefsProvider>
   );
 }
