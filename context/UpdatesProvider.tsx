@@ -136,8 +136,9 @@ async function readStored(): Promise<CachePayload | null> {
     if (!Array.isArray(parsed.updates) || typeof parsed.fetchedAt !== 'number') {
       return null;
     }
-    if (!parsed.updates.every(isStoredUpdate)) return null;
-    return { updates: parsed.updates, fetchedAt: parsed.fetchedAt };
+    const updates = parsed.updates.filter(isStoredUpdate);
+    if (updates.length === 0 && parsed.updates.length > 0) return null;
+    return { updates, fetchedAt: parsed.fetchedAt };
   } catch {
     return null;
   }

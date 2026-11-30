@@ -56,7 +56,9 @@ export async function fetchUpdates(): Promise<Update[]> {
     throw new Error(error.message);
   }
 
-  return ((data ?? []) as UpdateRow[]).map(toUpdate);
+  return ((data ?? []) as UpdateRow[])
+    .map(toUpdate)
+    .filter((update): update is Update => update !== null);
 }
 
 export function firstUpdateIso(items: Update[]): string | null {
@@ -178,22 +180,28 @@ export function briefingMetaLine(count: number): string {
   return `${read} · ${updates}`;
 }
 
-function toUpdate(row: UpdateRow): Update {
-  if (!isToolId(row.tool_id)) {
-    throw new Error(`Unknown tool_id “${row.tool_id}” on ${row.source_key}.`);
+function toUpdate(row: UpdateRow): Update | null {
+  if (!row || typeof row !== 'object') {
+    return skipRow('Skipped an updates row that was not an object.');
   }
-  if (!isImpact(row.impact)) {
-    throw new Error(`Unknown impact “${row.impact}” on ${row.source_key}.`);
+
+  const sourceKey = typeof row.source_key === 'string' ? row.source_key : 'unknown';
+
+  if (typeof row.tool_id !== 'string' || !isToolId(row.tool_id)) {
+    return skipRow(`Unknown tool_id “${String(row.tool_id)}” on ${sourceKey}.`);
+  }
+  if (typeof row.impact !== 'string' || !isImpact(row.impact)) {
+    return skipRow(`Unknown impact “${String(row.impact)}” on ${sourceKey}.`);
   }
 
   const publishedAt = String(row.published_at).slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(publishedAt)) {
-    throw new Error(`Bad published_at on ${row.source_key}.`);
+    return skipRow(`Bad published_at on ${sourceKey}.`);
   }
 
   const publishedHour = Number(row.published_hour);
   if (!Number.isInteger(publishedHour) || publishedHour < 0 || publishedHour > 23) {
-    throw new Error(`Bad published_hour on ${row.source_key}.`);
+    return skipRow(`Bad published_hour on ${sourceKey}.`);
   }
 
   const steps = asStringArray(row.steps);
@@ -217,6 +225,11 @@ function toUpdate(row: UpdateRow): Update {
     roles: asRoles(row.roles),
     tags: asStringArray(row.tags),
   };
+}
+
+function skipRow(message: string): null {
+  if (__DEV__) console.warn(message);
+  return null;
 }
 
 function isImpact(value: string): value is Impact {
