@@ -1,0 +1,360 @@
+import { useCallback, useMemo, useRef, useState } from 'react';
+import {
+  FlatList,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
+import { router } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import * as Haptics from 'expo-haptics';
+
+import { BriefingCard } from '@/components/BriefingListRow';
+import { Button } from '@/components/Button';
+import { DateJumpMenu } from '@/components/DateJumpMenu';
+import { GlassChevronButton } from '@/components/GlassChevronButton';
+import { Capybara } from '@/components/Mascot/Capybara';
+import { usePrefs } from '@/context/PrefsProvider';
+import {
+  colors,
+  fonts,
+  spacing,
+  tabBarClearance,
+  typography,
+} from '@/constants/theme';
+import type { Role, ToolId } from '@/data/types';
+import { getBriefingForDay } from '@/data/updates';
+import {
+  buildSwipePages,
+  todayIso,
+  todayPageIndex,
+  type SwipePage,
+} from '@/lib/dates';
+import { activeTools } from '@/lib/prefs';
+
+export default function TodayScreen() {
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const { prefs } = usePrefs();
+  const pages = useMemo(() => buildSwipePages(), []);
+  const todayIndex = todayPageIndex();
+  const listRef = useRef<FlatList<SwipePage>>(null);
+  const [pageIndex, setPageIndex] = useState(todayIndex);
+  const pageIndexRef = useRef(todayIndex);
+  const arrowTargetRef = useRef<number | null>(null);
+
+  const page = pages[pageIndex];
+  const atStart = pageIndex === 0;
+  const atEnd = pageIndex === pages.length - 1;
+
+  const applyIndex = useCallback(
+    (index: number, haptic: boolean) => {
+      const next = Math.max(0, Math.min(pages.length - 1, index));
+      if (next === pageIndexRef.current) return;
+      pageIndexRef.current = next;
+      setPageIndex(next);
+      if (haptic) void Haptics.selectionAsync();
+    },
+    [pages.length]
+  );
+
+  const goTo = useCallback(
+    (index: number, animated = true) => {
+      const next = Math.max(0, Math.min(pages.length - 1, index));
+      if (next === pageIndexRef.current) return;
+      const busy = arrowTargetRef.current != null;
+      arrowTargetRef.current = next;
+      listRef.current?.scrollToOffset({
+        offset: next * width,
+        animated: animated && !busy,
+      });
+      applyIndex(next, true);
+    },
+    [applyIndex, pages.length, width]
+  );
+
+  const indexFromOffset = (x: number) =>
+    Math.round(x / Math.max(width, 1));
+
+  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (arrowTargetRef.current != null) return;
+    applyIndex(indexFromOffset(e.nativeEvent.contentOffset.x), true);
+  };
+
+  const onScrollSettle = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const target = arrowTargetRef.current;
+    const landed = indexFromOffset(e.nativeEvent.contentOffset.x);
+    if (target != null) {
+      if (landed !== target) {
+        listRef.current?.scrollToOffset({
+          offset: target * width,
+          animated: false,
+        });
+      }
+      arrowTargetRef.current = null;
+      applyIndex(target, false);
+      return;
+    }
+    applyIndex(landed, false);
+  };
+
+  const renderPage = ({ item }: { item: SwipePage }) => {
+    if (item.kind === 'archive') {
+      return (
+        <View style={[styles.page, { width }]}>
+          <View
+            style={[
+              styles.quietWrap,
+              { paddingBottom: tabBarClearance },
+            ]}
+          >
+            <View style={styles.mascotQuiet}>
+              <Capybara mood="chill" size={160} />
+            </View>
+            <Text style={styles.heroCentered}>That’s as far as Today goes.</Text>
+            <Text style={styles.quietSub}>
+              Want an older briefing? Pick a day in Calendar.
+            </Text>
+            <View style={styles.archiveCta}>
+              <Button
+                label="Open calendar"
+                onPress={() => router.navigate('/calendar')}
+              />
+            </View>
+          </View>
+        </View>
+      );
+    }
+
+    return (
+      <View style={[styles.page, { width }]}>
+        <DayBody iso={item.iso} role={prefs.role} tools={activeTools(prefs)} />
+      </View>
+    );
+  };
+
+  return (
+    <View style={[styles.root, { paddingTop: insets.top + spacing.md }]}>
+      <View style={styles.dateHeader}>
+        <GlassChevronButton
+          direction="left"
+          disabled={atStart}
+          accessibilityLabel="Previous day"
+          onPress={() => goTo(pageIndexRef.current - 1)}
+        />
+        <DateJumpMenu
+          pages={pages}
+          currentKey={page.key}
+          onJump={(index) => goTo(index)}
+        >
+          <View style={styles.dateCenter}>
+            {page.kind === 'archive' ? (
+              <>
+                <Text style={styles.weekday}>Earlier</Text>
+                <Text style={styles.fullDate}>Use Calendar for older days</Text>
+              </>
+            ) : (
+              <>
+                <Text style={styles.weekday}>
+                  {page.date.toLocaleDateString('en-US', { weekday: 'long' })}
+                </Text>
+                <Text style={styles.fullDate}>
+                  {page.date.toLocaleDateString('en-US', {
+                    month: 'long',
+                    day: 'numeric',
+                    year: 'numeric',
+                  })}
+                </Text>
+              </>
+            )}
+          </View>
+        </DateJumpMenu>
+        <GlassChevronButton
+          direction="right"
+          disabled={atEnd}
+          accessibilityLabel="Next day"
+          onPress={() => goTo(pageIndexRef.current + 1)}
+        />
+      </View>
+
+      <FlatList
+        ref={listRef}
+        data={pages}
+        keyExtractor={(item) => item.key}
+        renderItem={renderPage}
+        horizontal
+        pagingEnabled
+        showsHorizontalScrollIndicator={false}
+        bounces
+        initialScrollIndex={todayIndex}
+        getItemLayout={(_, index) => ({
+          length: width,
+          offset: width * index,
+          index,
+        })}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
+        onMomentumScrollEnd={onScrollSettle}
+        onScrollToIndexFailed={({ index }) => {
+          requestAnimationFrame(() => {
+            listRef.current?.scrollToIndex({ index, animated: false });
+          });
+        }}
+        style={styles.pager}
+      />
+    </View>
+  );
+}
+
+function DayBody({
+  iso,
+  role,
+  tools,
+}: {
+  iso: string;
+  role: Role;
+  tools: ToolId[];
+}) {
+  const briefing = useMemo(() => {
+    const forRole = getBriefingForDay(iso, role, 5);
+    if (tools.length === 0) return forRole;
+    const forTools = forRole.filter((update) => tools.includes(update.toolId));
+    return forTools.length > 0 ? forTools : forRole;
+  }, [iso, role, tools]);
+  const quiet = briefing.length === 0;
+  const isToday = iso === todayIso();
+  const summary =
+    briefing.length === 1
+      ? '1 thing changed for you'
+      : `${briefing.length} things changed for you`;
+
+  if (quiet) {
+    return (
+      <View style={[styles.quietWrap, { paddingBottom: tabBarClearance }]}>
+        <View style={styles.mascotQuiet}>
+          <Capybara mood="chill" size={200} />
+        </View>
+        <Text style={styles.heroCentered}>
+          {isToday ? 'Nothing new today.' : 'Nothing new this day.'}
+        </Text>
+        <Text style={styles.quietSub}>
+          {isToday ? 'Go touch grass' : 'Try another day, or pick one in Calendar.'}
+        </Text>
+      </View>
+    );
+  }
+
+  return (
+    <ScrollView
+      contentContainerStyle={{
+        paddingBottom: tabBarClearance,
+        paddingHorizontal: spacing.lg,
+      }}
+      showsVerticalScrollIndicator={false}
+    >
+      <View style={styles.mascotBlock}>
+        <View style={styles.mascotWorking}>
+          <Capybara mood="working" size={120} />
+        </View>
+        <Text style={styles.heroCentered}>{summary}</Text>
+      </View>
+
+      <View style={styles.list}>
+        {briefing.map((update) => (
+          <BriefingCard
+            key={update.id}
+            update={update}
+            role={role}
+            onPress={() =>
+              router.push({
+                pathname: '/update/[id]',
+                params: { id: update.id, role },
+              })
+            }
+          />
+        ))}
+      </View>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+    backgroundColor: colors.background,
+  },
+  pager: {
+    flex: 1,
+  },
+  page: {
+    flex: 1,
+  },
+  dateHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: spacing.lg,
+    marginBottom: spacing.sm,
+  },
+  dateCenter: {
+    alignItems: 'center',
+    gap: 4,
+  },
+  weekday: {
+    fontFamily: fonts.display,
+    fontSize: 34,
+    lineHeight: 42,
+    letterSpacing: -0.5,
+    color: colors.foreground,
+  },
+  fullDate: {
+    ...typography.caption,
+    color: colors.mutedForeground,
+  },
+  mascotBlock: {
+    alignItems: 'center',
+    marginTop: spacing.md,
+    marginBottom: spacing.lg,
+    gap: spacing.md,
+  },
+  mascotWorking: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  mascotQuiet: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: spacing.md,
+  },
+  heroCentered: {
+    fontFamily: fonts.display,
+    fontSize: 28,
+    lineHeight: 36,
+    letterSpacing: -0.4,
+    color: colors.foreground,
+    textAlign: 'center',
+  },
+  quietWrap: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: spacing.lg,
+  },
+  quietSub: {
+    ...typography.body,
+    color: colors.mutedForeground,
+    marginTop: spacing.sm,
+    textAlign: 'center',
+  },
+  archiveCta: {
+    marginTop: spacing.lg,
+    alignSelf: 'stretch',
+  },
+  list: {
+    gap: spacing.md,
+  },
+});

@@ -1,0 +1,91 @@
+import { useMemo } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { router } from 'expo-router';
+
+import { BriefingCard } from '@/components/BriefingListRow';
+import { Button } from '@/components/Button';
+import { Screen } from '@/components/Screen';
+import { getToolInfo } from '@/constants/tools';
+import { spacing } from '@/constants/theme';
+import { usePrefs } from '@/context/PrefsProvider';
+import type { Role, ToolId, Update } from '@/data/types';
+import { getUpdates, roleLabel } from '@/data/updates';
+
+function toolList(ids: ToolId[]) {
+  const names = ids.map((id) => getToolInfo(id)?.name ?? id);
+  if (names.length === 0) return 'your tools';
+  if (names.length === 1) return names[0];
+  if (names.length === 2) return `${names[0]} and ${names[1]}`;
+  return `${names.slice(0, -1).join(', ')}, and ${names[names.length - 1]}`;
+}
+
+function audience(role: Role) {
+  if (role === 'other') return 'you';
+  if (role === 'product') return 'product';
+  return `${roleLabel(role).toLowerCase()}s`;
+}
+
+/** Prefer one card per selected tool, then fill up to 3. */
+function previewUpdates(tools: ToolId[], limit = 3): Update[] {
+  const matched = getUpdates().filter((update) => tools.includes(update.toolId));
+  const unique: Update[] = [];
+  const seen = new Set<ToolId>();
+
+  for (const update of matched) {
+    if (seen.has(update.toolId)) continue;
+    unique.push(update);
+    seen.add(update.toolId);
+    if (unique.length >= limit) return unique;
+  }
+
+  for (const update of matched) {
+    if (unique.some((item) => item.id === update.id)) continue;
+    unique.push(update);
+    if (unique.length >= limit) break;
+  }
+
+  return unique;
+}
+
+export default function PreviewScreen() {
+  const { prefs, setPrefs } = usePrefs();
+  const updates = useMemo(
+    () => previewUpdates(prefs.tools, 3),
+    [prefs.tools]
+  );
+
+  const onContinue = () => {
+    if (prefs.tools.length <= 1) {
+      setPrefs({ trackedTool: prefs.tools[0] ?? null });
+      router.replace('/(tabs)/today');
+      return;
+    }
+    router.push('/onboarding/paywall');
+  };
+
+  return (
+    <Screen
+      title="Here's what changed this week for you"
+      subtitle={`For ${audience(prefs.role)} using ${toolList(prefs.tools)}`}
+      edges={['left', 'right']}
+      footer={<Button label="Continue" onPress={onContinue} />}
+    >
+      <View style={styles.list}>
+        {updates.map((update) => (
+          <BriefingCard
+            key={update.id}
+            update={update}
+            role={prefs.role}
+            onPress={() => {}}
+          />
+        ))}
+      </View>
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  list: {
+    gap: spacing.md,
+  },
+});

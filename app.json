@@ -6,7 +6,7 @@
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "caughtly",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true
     },
@@ -31,9 +31,13 @@
         {
           "image": "./assets/images/splash-icon.png",
           "resizeMode": "contain",
-          "backgroundColor": "#ffffff"
+          "backgroundColor": "#F7F5F0"
         }
-      ]
+      ],
+      "expo-font",
+      "expo-audio",
+      "expo-image",
+      "expo-notifications"
     ],
     "experiments": {
       "typedRoutes": true

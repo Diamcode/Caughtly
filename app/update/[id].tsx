@@ -1,0 +1,276 @@
+import * as Clipboard from 'expo-clipboard';
+import * as Haptics from 'expo-haptics';
+import * as WebBrowser from 'expo-web-browser';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Stack, router, useLocalSearchParams } from 'expo-router';
+
+import { Screen } from '@/components/Screen';
+import { colors, fonts, radius, spacing, typography } from '@/constants/theme';
+import { getToolColor } from '@/constants/tools';
+import { usePrefs } from '@/context/PrefsProvider';
+import type { Role } from '@/data/types';
+import {
+  formatTimeAgo,
+  getNextInBriefing,
+  getUpdateById,
+} from '@/data/updates';
+
+export default function UpdateDetailScreen() {
+  const { id, role: roleParam } = useLocalSearchParams<{
+    id: string;
+    role?: string;
+  }>();
+  const { prefs } = usePrefs();
+  const role = (roleParam as Role) || prefs.role;
+  const update = getUpdateById(id);
+
+  if (!update) {
+    return (
+      <Screen title="Not found">
+        <Text style={styles.muted}>No update with id “{id}”.</Text>
+      </Screen>
+    );
+  }
+
+  const forYou = update.forYou[role] ?? update.summary;
+  const timeAgo = formatTimeAgo(update.publishedAt, update.publishedHour);
+  const { ink } = getToolColor(update.toolId);
+  const next = getNextInBriefing(update.id, role);
+
+  const copyPrompt = async () => {
+    if (!update.prompt) return;
+    await Clipboard.setStringAsync(update.prompt);
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+  };
+
+  const openSource = () => {
+    WebBrowser.openBrowserAsync(update.sourceUrl);
+  };
+
+  return (
+    <>
+      <Stack.Screen options={{ title: update.toolName }} />
+      <Screen>
+        <View style={styles.meta}>
+          <View style={[styles.chip, { backgroundColor: ink }]}>
+            <Text style={styles.chipText}>
+              {update.toolName.slice(0, 2).toUpperCase()}
+            </Text>
+          </View>
+          <Text style={styles.tool}>{update.toolName}</Text>
+          <Text style={styles.dot}>·</Text>
+          <Text style={styles.time}>{timeAgo}</Text>
+        </View>
+
+        <Text style={styles.title}>{update.title}</Text>
+
+        <View style={styles.section}>
+          <Text style={styles.label}>For you</Text>
+          <Text style={styles.forYou}>{forYou}</Text>
+        </View>
+
+        <View style={styles.section}>
+          <Text style={styles.label}>What changed</Text>
+          {update.changes.map((item) => (
+            <View key={item} style={styles.bulletRow}>
+              <Text style={styles.bullet}>·</Text>
+              <Text style={styles.bulletText}>{item}</Text>
+            </View>
+          ))}
+        </View>
+
+        {update.steps && update.steps.length > 0 ? (
+          <View style={styles.section}>
+            <Text style={styles.label}>Try this</Text>
+            {update.steps.map((step, i) => (
+              <View key={step} style={styles.bulletRow}>
+                <Text style={styles.stepNum}>{i + 1}.</Text>
+                <Text style={styles.bulletText}>{step}</Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
+
+        {update.prompt ? (
+          <View style={styles.section}>
+            <Text style={styles.label}>Prompt</Text>
+            <View style={styles.promptBox}>
+              <Text style={styles.promptText}>{update.prompt}</Text>
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              onPress={copyPrompt}
+              style={({ pressed }) => [
+                styles.copyBtn,
+                pressed && styles.pressed,
+              ]}
+            >
+              <Text style={styles.copyBtnText}>Copy prompt</Text>
+            </Pressable>
+          </View>
+        ) : null}
+
+        <Pressable
+          accessibilityRole="link"
+          onPress={openSource}
+          style={({ pressed }) => [styles.source, pressed && styles.pressed]}
+        >
+          <Text style={styles.sourceText}>Official source →</Text>
+        </Pressable>
+
+        {next ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() =>
+              router.push({
+                pathname: '/update/[id]',
+                params: { id: next.id, role },
+              })
+            }
+            style={({ pressed }) => [
+              styles.nextBlock,
+              pressed && styles.pressed,
+            ]}
+          >
+            <Text style={styles.nextLabel}>Next</Text>
+            <Text style={styles.nextTitle} numberOfLines={2}>
+              {next.title}
+            </Text>
+          </Pressable>
+        ) : (
+          <View style={styles.nextBlock}>
+            <Text style={styles.nextLabel}>Next</Text>
+            <Text style={styles.nextDone}>You&apos;re at the end of today.</Text>
+          </View>
+        )}
+      </Screen>
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  meta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  chip: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  chipText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  tool: {
+    ...typography.bodyBold,
+    color: colors.foreground,
+  },
+  dot: {
+    color: colors.mutedForeground,
+  },
+  time: {
+    ...typography.caption,
+    color: colors.mutedForeground,
+  },
+  title: {
+    fontFamily: fonts.display,
+    fontSize: 28,
+    lineHeight: 36,
+    letterSpacing: -0.4,
+    color: colors.foreground,
+    marginTop: spacing.sm,
+  },
+  section: {
+    gap: spacing.sm,
+    marginTop: spacing.md,
+  },
+  label: {
+    ...typography.label,
+    color: colors.mutedForeground,
+  },
+  forYou: {
+    fontSize: 18,
+    lineHeight: 28,
+    color: colors.foreground,
+  },
+  bulletRow: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingRight: spacing.sm,
+  },
+  bullet: {
+    ...typography.body,
+    color: colors.mutedForeground,
+    width: 12,
+  },
+  stepNum: {
+    ...typography.bodyBold,
+    color: colors.mutedForeground,
+    width: 22,
+  },
+  bulletText: {
+    ...typography.body,
+    flex: 1,
+    color: colors.foreground,
+  },
+  promptBox: {
+    backgroundColor: colors.muted,
+    borderRadius: radius.md,
+    padding: spacing.md,
+  },
+  promptText: {
+    ...typography.body,
+    color: colors.foreground,
+  },
+  copyBtn: {
+    alignSelf: 'flex-start',
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: radius.full,
+    backgroundColor: colors.foreground,
+  },
+  copyBtnText: {
+    ...typography.bodyBold,
+    color: colors.accentForeground,
+  },
+  source: {
+    marginTop: spacing.lg,
+    paddingVertical: spacing.sm,
+  },
+  sourceText: {
+    ...typography.bodyBold,
+    color: colors.foreground,
+    textDecorationLine: 'underline',
+  },
+  nextBlock: {
+    marginTop: spacing.xl,
+    paddingTop: spacing.lg,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+    gap: 6,
+  },
+  nextLabel: {
+    ...typography.label,
+    color: colors.mutedForeground,
+  },
+  nextTitle: {
+    ...typography.heading,
+    color: colors.foreground,
+  },
+  nextDone: {
+    ...typography.body,
+    color: colors.mutedForeground,
+  },
+  muted: {
+    ...typography.body,
+    color: colors.mutedForeground,
+  },
+  pressed: {
+    opacity: 0.75,
+  },
+});

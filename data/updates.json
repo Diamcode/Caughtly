@@ -1,0 +1,226 @@
+[
+  {
+    "id": "upd-001",
+    "toolId": "figma",
+    "toolName": "Figma",
+    "title": "Dev Mode variables sync to CSS custom properties",
+    "summary": "Variables export maps more cleanly to --token names for handoff.",
+    "body": "Figma improved how design variables map to CSS custom properties in Dev Mode.",
+    "publishedAt": "2026-11-25",
+    "publishedHour": 9,
+    "impact": "Big",
+    "forYou": {
+      "designer": "Hand off tokens without a plugin.",
+      "engineer": "CSS custom props finally match your variable names."
+    },
+    "changes": [
+      "Dev Mode maps variable names closer to CSS custom properties",
+      "Nested collections keep clearer --token paths on export",
+      "Fewer rename surprises when engineering consumes the file"
+    ],
+    "steps": [
+      "Open Dev Mode on a frame that uses variables",
+      "Inspect a fill or spacing token and copy the CSS name",
+      "Align your code tokens file to the same naming"
+    ],
+    "sourceUrl": "https://www.figma.com/developers",
+    "relevance": { "designer": 98, "engineer": 88 },
+    "roles": ["designer", "engineer"],
+    "tags": ["design-systems", "handoff"]
+  },
+  {
+    "id": "upd-002",
+    "toolId": "claude",
+    "toolName": "Claude",
+    "title": "Artifacts support interactive React previews",
+    "summary": "Claude can now render small React components as live Artifacts in chat.",
+    "body": "Anthropic expanded Artifacts so Claude can output interactive React snippets.",
+    "publishedAt": "2026-11-25",
+    "publishedHour": 11,
+    "impact": "Useful",
+    "forYou": {
+      "designer": "Prototype a flow in chat before opening Figma.",
+      "engineer": "Preview small components without spinning up a sandbox.",
+      "product": "Click through a concept mid-conversation."
+    },
+    "changes": [
+      "Artifacts can render interactive React UI in the sidebar",
+      "Click-through states work without leaving the chat",
+      "Best with self-contained components (no external deps)"
+    ],
+    "prompt": "Build a self-contained React artifact that prototypes a 3-step onboarding flow with Next and Skip. No external libraries.",
+    "steps": [
+      "Ask Claude for a self-contained React artifact",
+      "Click through states in the Artifacts panel",
+      "Copy the bits worth taking into Figma or code"
+    ],
+    "sourceUrl": "https://claude.ai",
+    "relevance": { "designer": 92, "engineer": 85, "product": 80 },
+    "roles": ["designer", "engineer", "product"],
+    "tags": ["prototyping", "ui"]
+  },
+  {
+    "id": "upd-003",
+    "toolId": "chatgpt",
+    "toolName": "ChatGPT",
+    "title": "Projects get custom instructions per workspace",
+    "summary": "You can now set different system prompts and file context for each Project.",
+    "body": "OpenAI rolled out per-project custom instructions.",
+    "publishedAt": "2026-11-25",
+    "publishedHour": 14,
+    "impact": "Useful",
+    "forYou": {
+      "designer": "Keep research notes scoped to one Project.",
+      "engineer": "Park API docs in a Project instead of pasting them.",
+      "product": "Separate briefs by product area.",
+      "founder": "One Project per company initiative."
+    },
+    "changes": [
+      "Each Project can have its own custom instructions",
+      "Uploaded files stay scoped to that Project",
+      "Memory / context no longer leaks across client workstreams"
+    ],
+    "steps": [
+      "Create or open a Project",
+      "Add custom instructions for that workspace",
+      "Upload the files that should stay in scope"
+    ],
+    "sourceUrl": "https://chatgpt.com",
+    "relevance": { "designer": 78, "engineer": 82, "product": 84, "founder": 86 },
+    "roles": ["designer", "engineer", "product", "founder"],
+    "tags": ["productivity", "context"]
+  },
+  {
+    "id": "upd-004",
+    "toolId": "midjourney",
+    "toolName": "Midjourney",
+    "title": "Moodboards influence style more consistently",
+    "summary": "Reference moodboards now weigh heavier on color and composition.",
+    "body": "Midjourney tightened how moodboard references affect generations.",
+    "publishedAt": "2026-11-25",
+    "publishedHour": 16,
+    "impact": "Minor",
+    "forYou": {
+      "designer": "One moodboard can carry a brand exploration.",
+      "founder": "Faster visual direction without prompt soup."
+    },
+    "changes": [
+      "Moodboard references weigh more on color",
+      "Composition cues stick more reliably across a batch",
+      "Less need to stack many --sref links"
+    ],
+    "prompt": "editorial product photo, soft daylight, use my moodboard for palette and composition --stylize 120",
+    "sourceUrl": "https://www.midjourney.com",
+    "relevance": { "designer": 70, "founder": 65 },
+    "roles": ["designer", "founder"],
+    "tags": ["imagery", "brand"]
+  },
+  {
+    "id": "upd-005",
+    "toolId": "notion",
+    "toolName": "Notion",
+    "title": "Notion AI can draft from linked databases",
+    "summary": "Ask AI to summarize or draft using rows from a connected database.",
+    "body": "Notion AI can pull from linked databases when drafting docs.",
+    "publishedAt": "2026-11-25",
+    "publishedHour": 17,
+    "impact": "Minor",
+    "forYou": {
+      "designer": "Turn research DBs into a shareable write-up.",
+      "product": "Draft a weekly update from your launch tracker.",
+      "founder": "Status notes pulled from live rows."
+    },
+    "changes": [
+      "Notion AI can read linked database rows while drafting",
+      "Summaries stay grounded in live tracker data",
+      "Works for sprint notes, launch checklists, status updates"
+    ],
+    "prompt": "Draft a concise weekly update from this launch tracker. Group by status and call out blockers.",
+    "sourceUrl": "https://www.notion.so/help",
+    "relevance": { "designer": 55, "product": 90, "founder": 75 },
+    "roles": ["product", "founder", "designer"],
+    "tags": ["docs", "ai"]
+  },
+  {
+    "id": "upd-006",
+    "toolId": "cursor",
+    "toolName": "Cursor",
+    "title": "Agent mode can open browser tabs for verification",
+    "summary": "Agents can navigate and snapshot pages while implementing UI changes.",
+    "body": "Cursor agents can drive a built-in browser to check flows after code changes.",
+    "publishedAt": "2026-11-24",
+    "publishedHour": 15,
+    "impact": "Big",
+    "forYou": {
+      "engineer": "Ask for a UI fix and have it verified on mobile widths.",
+      "founder": "Less back-and-forth before a demo build."
+    },
+    "changes": [
+      "Agents can open and drive browser tabs",
+      "Snapshots can verify layout after edits",
+      "Useful for mobile-width UI checks before stopping"
+    ],
+    "steps": [
+      "Ask Agent to implement the UI change",
+      "Tell it to verify in the browser at mobile width",
+      "Review the snapshots before accepting"
+    ],
+    "sourceUrl": "https://cursor.com",
+    "relevance": { "engineer": 95, "founder": 72 },
+    "roles": ["engineer", "founder"],
+    "tags": ["agents", "qa"]
+  },
+  {
+    "id": "upd-007",
+    "toolId": "github-copilot",
+    "toolName": "GitHub Copilot",
+    "title": "Copilot Workspace suggests multi-file edits",
+    "summary": "Workspace plans can touch related files in one reviewable diff.",
+    "body": "Copilot Workspace improved multi-file planning.",
+    "publishedAt": "2026-11-23",
+    "publishedHour": 12,
+    "impact": "Useful",
+    "forYou": {
+      "engineer": "Treat the plan like a junior PR — review before apply."
+    },
+    "changes": [
+      "One task can propose edits across related files",
+      "Plans stay reviewable before apply",
+      "Touches components, tests, and types together"
+    ],
+    "sourceUrl": "https://github.com/features/copilot",
+    "relevance": { "engineer": 88 },
+    "roles": ["engineer"],
+    "tags": ["coding", "pr"]
+  },
+  {
+    "id": "upd-008",
+    "toolId": "linear",
+    "toolName": "Linear",
+    "title": "AI triage suggests labels and priority",
+    "summary": "New issues can get suggested labels, priority, and project from description text.",
+    "body": "Linear’s triage AI proposes labels, priority, and project assignment.",
+    "publishedAt": "2026-11-22",
+    "publishedHour": 10,
+    "impact": "Useful",
+    "forYou": {
+      "product": "Pair with a clear issue template for better suggestions.",
+      "engineer": "Less manual labeling on intake.",
+      "founder": "Triage stays tidy as volume grows."
+    },
+    "changes": [
+      "AI suggests labels from the issue body",
+      "Priority and project can be proposed on intake",
+      "You still accept or tweak before it lands"
+    ],
+    "steps": [
+      "Enable AI triage for the team",
+      "Use a consistent issue template",
+      "Accept or edit suggestions on new issues"
+    ],
+    "sourceUrl": "https://linear.app",
+    "relevance": { "product": 86, "engineer": 70, "founder": 68 },
+    "roles": ["product", "engineer", "founder"],
+    "tags": ["workflow", "triage"]
+  }
+]
