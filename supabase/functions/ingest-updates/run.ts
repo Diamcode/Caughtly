@@ -7,11 +7,12 @@ import {
   USER_AGENT,
 } from './constants.ts';
 import type { IngestDb, RunPatch, UpdateRow } from './db.ts';
+import { readLimitedBody } from './fetch_body.ts';
 import { parseFeed } from './parse_feed.ts';
 import { parseReleaseNotes } from './parse_markdown.ts';
 import { rateItem, type ModelClient } from './rate.ts';
 import { roundRobin } from './select.ts';
-import { canonicalFor, claudeCanonical, sourceKey } from './source_key.ts';
+import { canonicalIdentity, claudeCanonical, officialHttpsUrl, sourceKey, sourceUrlFor } from './source_key.ts';
 import { SOURCES, type Source } from './sources.ts';
 import { utcDate, utcHour } from './window.ts';
 
@@ -78,11 +79,16 @@ async function toCandidate(
   guid: string | null,
   publishedAt: Date,
 ): Promise<Candidate | null> {
+  const sourceUrl = source.kind === 'markdown'
+    ? officialHttpsUrl(source.pageUrl ?? '', source.allowedHosts)
+    : sourceUrlFor(link, guid, source.allowedHosts);
+  if (!sourceUrl) return null;
+
   let canonical: string;
   try {
     canonical = source.kind === 'markdown'
       ? claudeCanonical(utcDate(publishedAt), title)
-      : canonicalFor(guid, link);
+      : canonicalIdentity(guid, sourceUrl, source.allowedHosts);
   } catch {
     return null;
   }
@@ -90,7 +96,7 @@ async function toCandidate(
     source,
     title: clip(title, 500),
     body: clip(body, MAX_STORED_BODY),
-    sourceUrl: source.pageUrl ?? (canonical.startsWith('https://') ? canonical : link),
+    sourceUrl,
     canonical: clip(canonical, 2000),
     sourceKey: await sourceKey(source.toolId, canonical),
     guid: guid ? clip(guid, 500) : null,
@@ -138,6 +144,7 @@ async function fetchSource(source: Source, deps: Deps, deadline: number, runId: 
   const remain = Math.max(1, deadline - deps.now());
   try {
     const response = await deps.fetch(source.url, {
+      redirect: 'manual',
       headers: {
         accept: 'application/xml, application/rss+xml, application/atom+xml, text/markdown, text/plain',
         'user-agent': USER_AGENT,
@@ -145,11 +152,21 @@ async function fetchSource(source: Source, deps: Deps, deadline: number, runId: 
       signal: AbortSignal.timeout(Math.min(FETCH_TIMEOUT_MS, remain)),
     });
     state.httpStatus = response.status;
+    if ((response.status >= 300 && response.status < 400) || response.type === 'opaqueredirect') {
+      state.error = 'redirect';
+      return state;
+    }
+    const finalHost = responseHost(response.url);
+    const sourceHost = new URL(source.url).hostname.toLowerCase();
+    if (finalHost && finalHost !== sourceHost) {
+      state.error = 'redirect';
+      return state;
+    }
     if (!response.ok) {
       state.error = `http ${response.status}`;
       return state;
     }
-    const text = await response.text();
+    const text = await readLimitedBody(response);
     const parsed = await readSource(source, text, new Date(deps.now()));
     state.seen = parsed.length;
     if (parsed.length === 0) return state;
@@ -157,10 +174,20 @@ async function fetchSource(source: Source, deps: Deps, deadline: number, runId: 
     const unseen = parsed.filter((item) => !terminal.has(item.sourceKey));
     state.newCount = unseen.length;
     state.fresh = unseen.slice(0, MAX_PER_SOURCE);
-  } catch {
-    state.error = state.error ?? 'fetch_failed';
+  } catch (err) {
+    const message = err instanceof Error ? err.message : '';
+    state.error = message === 'too_large' || message === 'redirect' ? message : (state.error ?? 'fetch_failed');
   }
   return state;
+}
+
+function responseHost(url: string): string | null {
+  if (!url) return null;
+  try {
+    return new URL(url).hostname.toLowerCase();
+  } catch {
+    return null;
+  }
 }
 
 function statusFor(state: SourceState): RunPatch['status'] {
@@ -202,6 +229,12 @@ export async function runIngest(deps: Deps): Promise<RunReport> {
         break;
       }
 
+      const stillOwner = await deps.db.tryLock(owner);
+      if (!stillOwner) {
+        stopped = 'lease_lost';
+        break;
+      }
+
       const reserved = await deps.db.reserveCall();
       if (reserved == null) {
         state.capped = true;
@@ -224,8 +257,19 @@ export async function runIngest(deps: Deps): Promise<RunReport> {
         const remain = Math.max(1, deadline - deps.now());
         result = await rateItem(item, deps.model, AbortSignal.timeout(remain));
       } catch {
-        await deps.db.releaseCall();
-        continue;
+        aiCalls += 1;
+        state.rated += 1;
+        ratedKeys.add(item.sourceKey);
+        await deps.db.setItem({
+          sourceKey: item.sourceKey,
+          status: 'error',
+          skipReason: null,
+          error: 'timeout',
+          ai: null,
+          incrementAttempt: true,
+        });
+        stopped = 'timeout';
+        break;
       }
 
       aiCalls += 1;
@@ -237,7 +281,15 @@ export async function runIngest(deps: Deps): Promise<RunReport> {
 
       if (result.kind === 'http') {
         if (result.stopRun) {
-          stopped = result.code ?? 'spend_limit';
+          stopped = result.code ?? `http ${result.status}`;
+          await deps.db.setItem({
+            sourceKey: item.sourceKey,
+            status: 'error',
+            skipReason: null,
+            error: result.code ?? `http ${result.status}`,
+            ai: null,
+            incrementAttempt: false,
+          });
           break;
         }
         await deps.db.setItem({
@@ -246,7 +298,7 @@ export async function runIngest(deps: Deps): Promise<RunReport> {
           skipReason: null,
           error: result.code ?? `http ${result.status}`,
           ai: null,
-          incrementAttempt: true,
+          incrementAttempt: result.status === 400,
         });
         continue;
       }
@@ -295,8 +347,8 @@ export async function runIngest(deps: Deps): Promise<RunReport> {
         roles: result.value.roles,
         tags: result.value.tags,
       };
-      await deps.db.publish(row);
-      state.published += 1;
+      const inserted = await deps.db.publish(row);
+      if (inserted) state.published += 1;
       await deps.db.setItem({
         sourceKey: item.sourceKey,
         status: 'published',

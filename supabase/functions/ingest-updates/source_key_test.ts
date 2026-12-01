@@ -1,22 +1,39 @@
 import { assertEquals } from 'jsr:@std/assert@1.0.19';
 
-import { canonicalFor, claudeCanonical, normalizeUrl, sourceKey } from './source_key.ts';
+import { claudeCanonical, officialHttpsUrl, sourceKey, sourceUrlFor } from './source_key.ts';
 
-Deno.test('normalizes hosts, tracking params, hashes, and trailing slashes', () => {
+const CURSOR = ['cursor.com', 'www.cursor.com'];
+
+Deno.test('keeps https links on an allowed host and strips tracking', () => {
   assertEquals(
-    normalizeUrl('http://Cursor.com/changelog/voice/?utm_source=x&b=2&a=1#top'),
+    officialHttpsUrl('https://Cursor.com/changelog/voice/?utm_source=x&b=2&a=1#top', CURSOR),
     'https://cursor.com/changelog/voice?a=1&b=2',
   );
 });
 
-Deno.test('guid wins over the link, and a url guid is canonicalized', () => {
+Deno.test('drops javascript and foreign hosts without rewriting the protocol', () => {
+  assertEquals(officialHttpsUrl('javascript:alert(1)', CURSOR), null);
+  assertEquals(officialHttpsUrl('http://evil.example/phish', CURSOR), null);
+  assertEquals(officialHttpsUrl('https://evil.example/phish', CURSOR), null);
+  assertEquals(officialHttpsUrl('http://cursor.com/changelog/voice', CURSOR), null);
   assertEquals(
-    canonicalFor('entry-1', 'https://cursor.com/changelog/voice?utm_campaign=a'),
-    'entry-1',
+    sourceUrlFor('javascript:alert(1)', 'not-https', CURSOR),
+    null,
   );
   assertEquals(
-    canonicalFor('https://cursor.com/changelog/voice/?utm_campaign=a#x', 'https://ignored.example'),
+    sourceUrlFor('http://evil.example/phish', null, CURSOR),
+    null,
+  );
+});
+
+Deno.test('a non-url guid does not replace a valid link, and a bad guid is not a fallback', () => {
+  assertEquals(
+    sourceUrlFor('https://cursor.com/changelog/voice?utm_campaign=a', 'entry-1', CURSOR),
     'https://cursor.com/changelog/voice',
+  );
+  assertEquals(
+    sourceUrlFor('javascript:alert(1)', 'https://www.cursor.com/changelog/voice/', CURSOR),
+    'https://www.cursor.com/changelog/voice',
   );
 });
 

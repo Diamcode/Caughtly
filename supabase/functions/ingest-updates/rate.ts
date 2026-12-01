@@ -21,6 +21,11 @@ export type TokenUse = { input: number; output: number };
 
 const STOP = new Set<string>(STOP_CODES);
 
+export function httpStopsRun(status: number, code: string | null): boolean {
+  if (code != null && STOP.has(code)) return true;
+  return status === 401 || status === 403 || status === 429 || status >= 500;
+}
+
 function errorCode(body: unknown): string | null {
   if (!body || typeof body !== 'object') return null;
   const error = (body as { error?: { code?: unknown } }).error;
@@ -70,7 +75,7 @@ export async function rateItem(
       kind: 'http',
       status: response.status,
       code,
-      stopRun: code != null && STOP.has(code),
+      stopRun: httpStopsRun(response.status, code),
     };
   }
 

@@ -1,11 +1,13 @@
-import { assertEquals } from 'jsr:@std/assert@1.0.19';
+import { assertEquals, assertRejects } from 'jsr:@std/assert@1.0.19';
 
 import type { IngestDb, PendingItem, RunPatch, UpdateRow } from './db.ts';
 import { handleRequest } from './http.ts';
 import type { ChatRequest } from './prompt.ts';
 import type { ModelClient } from './rate.ts';
 import { runIngest } from './run.ts';
-import { canonicalFor, sourceKey } from './source_key.ts';
+import { officialHttpsUrl, sourceKey } from './source_key.ts';
+import { MAX_FEED_BYTES } from './constants.ts';
+import { readLimitedBody } from './fetch_body.ts';
 
 const NOW = Date.parse('2026-12-01T12:00:00Z');
 
@@ -23,6 +25,7 @@ function memoryDb(seed: { terminal?: string[] } = {}): IngestDb & {
   updates: UpdateRow[];
   runs: RunPatch[];
   calls: number;
+  attemptsOf: (key: string) => number;
 } {
   const updates: UpdateRow[] = [];
   const runs: RunPatch[] = [];
@@ -30,11 +33,14 @@ function memoryDb(seed: { terminal?: string[] } = {}): IngestDb & {
   for (const key of seed.terminal ?? []) items.set(key, { status: 'skipped', attempts: 0 });
   let owner: string | null = null;
   let calls = 0;
-  const db: IngestDb & { updates: UpdateRow[]; runs: RunPatch[]; calls: number } = {
+  const db: IngestDb & { updates: UpdateRow[]; runs: RunPatch[]; calls: number; attemptsOf: (key: string) => number } = {
     updates,
     runs,
     get calls() {
       return calls;
+    },
+    attemptsOf(key) {
+      return items.get(key)?.attempts ?? 0;
     },
     tryLock(next) {
       if (owner && owner !== next) return Promise.resolve(false);
@@ -80,16 +86,13 @@ function memoryDb(seed: { terminal?: string[] } = {}): IngestDb & {
       calls += 1;
       return Promise.resolve(calls);
     },
-    releaseCall() {
-      calls = Math.max(0, calls - 1);
-      return Promise.resolve();
-    },
     addTokens() {
       return Promise.resolve();
     },
     publish(row) {
-      if (!updates.some((existing) => existing.source_key === row.source_key)) updates.push(row);
-      return Promise.resolve();
+      if (updates.some((existing) => existing.source_key === row.source_key)) return Promise.resolve(false);
+      updates.push(row);
+      return Promise.resolve(true);
     },
   };
   return db;
@@ -146,7 +149,10 @@ Deno.test('a bad secret does not fetch', async () => {
 });
 
 Deno.test('the run publishes a new feed item and does not rerate a known one', async () => {
-  const known = await sourceKey('cursor', canonicalFor(null, 'https://cursor.com/changelog/voice?utm_source=x'));
+  const known = await sourceKey(
+    'cursor',
+    officialHttpsUrl('https://cursor.com/changelog/voice?utm_source=x', ['cursor.com', 'www.cursor.com']) ?? '',
+  );
   const db = memoryDb({ terminal: [known] });
   const ai = model(rated);
   let fetches = 0;
@@ -228,4 +234,136 @@ Deno.test('a new item is rated once, and a spend limit stops the run', async () 
     },
   });
   assertEquals(second.calls.length, 0);
+});
+
+Deno.test('a model timeout is counted and stops the run', async () => {
+  const db = memoryDb();
+  const key = await sourceKey(
+    'cursor',
+    officialHttpsUrl('https://cursor.com/changelog/voice?utm_source=x', ['cursor.com', 'www.cursor.com']) ?? '',
+  );
+  const report = await runIngest({
+    db,
+    openAiKey: 'test-key',
+    now: () => NOW,
+    model: {
+      complete() {
+        return Promise.reject(new Error('aborted'));
+      },
+    },
+    fetch(url) {
+      if (url.includes('cursor.com')) return Promise.resolve(new Response(RSS, { status: 200 }));
+      return Promise.resolve(new Response('<rss><channel></channel></rss>', { status: 200 }));
+    },
+  });
+  assertEquals(report.stopped, 'timeout');
+  assertEquals(db.calls, 1);
+  assertEquals(db.attemptsOf(key), 1);
+  assertEquals(db.updates.length, 0);
+});
+
+Deno.test('insufficient_quota stops without using an attempt', async () => {
+  const db = memoryDb();
+  const key = await sourceKey(
+    'cursor',
+    officialHttpsUrl('https://cursor.com/changelog/voice?utm_source=x', ['cursor.com', 'www.cursor.com']) ?? '',
+  );
+  const report = await runIngest({
+    db,
+    openAiKey: 'test-key',
+    now: () => NOW,
+    model: {
+      complete() {
+        return Promise.resolve({
+          status: 429,
+          body: { error: { code: 'insufficient_quota' } },
+        });
+      },
+    },
+    fetch(url) {
+      if (url.includes('cursor.com')) return Promise.resolve(new Response(RSS, { status: 200 }));
+      return Promise.resolve(new Response('<rss><channel></channel></rss>', { status: 200 }));
+    },
+  });
+  assertEquals(report.stopped, 'insufficient_quota');
+  assertEquals(db.calls, 1);
+  assertEquals(db.attemptsOf(key), 0);
+  assertEquals(db.updates.length, 0);
+});
+
+const BAD_RSS = `<?xml version="1.0"?>
+<rss version="2.0"><channel>
+  <item>
+    <title>Script</title>
+    <guid>not-https</guid>
+    <link href="javascript:alert(1)"/>
+    <pubDate>Mon, 30 Nov 2026 20:10:00 GMT</pubDate>
+    <description>bad</description>
+  </item>
+  <item>
+    <title>Foreign</title>
+    <link>http://evil.example/phish</link>
+    <pubDate>Mon, 30 Nov 2026 20:10:00 GMT</pubDate>
+    <description>bad</description>
+  </item>
+</channel></rss>`;
+
+Deno.test('javascript and foreign-host links are dropped before rating', async () => {
+  const db = memoryDb();
+  const ai = model(rated);
+  const report = await runIngest({
+    db,
+    model: ai,
+    openAiKey: 'test-key',
+    now: () => NOW,
+    fetch(url) {
+      if (url.includes('cursor.com')) return Promise.resolve(new Response(BAD_RSS, { status: 200 }));
+      return Promise.resolve(new Response('<rss><channel></channel></rss>', { status: 200 }));
+    },
+  });
+  assertEquals(report.ok, true);
+  assertEquals(ai.calls.length, 0);
+  assertEquals(db.calls, 0);
+  assertEquals(db.updates.length, 0);
+  assertEquals(db.updates.some((row) => row.source_url.includes('javascript:')), false);
+  assertEquals(db.updates.some((row) => row.source_url.includes('evil.example')), false);
+});
+
+Deno.test('a redirect and an oversized feed are errors and are not rated', async () => {
+  const db = memoryDb();
+  const ai = model(rated);
+  let sawManual = false;
+  const report = await runIngest({
+    db,
+    model: ai,
+    openAiKey: 'test-key',
+    now: () => NOW,
+    fetch(url, init) {
+      sawManual = init.redirect === 'manual';
+      if (url.includes('cursor.com')) {
+        return Promise.resolve(new Response(null, { status: 302, headers: { location: 'https://evil.example' } }));
+      }
+      if (url.includes('figma.com')) {
+        return Promise.resolve(new Response('nope', {
+          status: 200,
+          headers: { 'content-length': String(MAX_FEED_BYTES + 1) },
+        }));
+      }
+      return Promise.resolve(new Response('<rss><channel></channel></rss>', { status: 200 }));
+    },
+  });
+  assertEquals(sawManual, true);
+  assertEquals(ai.calls.length, 0);
+  assertEquals(db.runs.find((run) => run.error === 'redirect') != null, true);
+  assertEquals(db.runs.find((run) => run.error === 'too_large') != null, true);
+});
+
+Deno.test('readLimitedBody rejects a stream over its cap', async () => {
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new Uint8Array(8));
+      controller.close();
+    },
+  });
+  await assertRejects(() => readLimitedBody(new Response(body), 4), Error, 'too_large');
 });

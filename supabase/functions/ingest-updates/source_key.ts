@@ -1,37 +1,59 @@
 import type { ToolId } from './sources.ts';
 
-export function normalizeUrl(raw: string): string {
-  const url = new URL(raw.trim());
+function cleanHttps(url: URL): string {
   url.hash = '';
-  url.hostname = url.hostname.toLowerCase();
-  url.protocol = 'https:';
   const params = [...url.searchParams.entries()]
     .filter(([key]) => !key.toLowerCase().startsWith('utm_'))
     .sort(([a], [b]) => a.localeCompare(b) || 0);
   url.search = '';
   for (const [key, value] of params) url.searchParams.append(key, value);
-  if (url.pathname.length > 1) {
-    url.pathname = url.pathname.replace(/\/+$/, '');
-  }
+  if (url.pathname.length > 1) url.pathname = url.pathname.replace(/\/+$/, '');
   return url.toString();
 }
 
-function isHttpUrl(value: string): boolean {
+/** Accept only an https URL whose host is on the list. Never rewrites the protocol. */
+export function officialHttpsUrl(raw: string, allowedHosts: readonly string[]): string | null {
+  let url: URL;
   try {
-    const url = new URL(value);
-    return url.protocol === 'http:' || url.protocol === 'https:';
+    url = new URL(raw.trim());
   } catch {
-    return false;
+    return null;
   }
+  if (url.protocol !== 'https:' || url.username !== '' || url.password !== '') return null;
+  const host = url.hostname.toLowerCase();
+  if (!allowedHosts.some((allowed) => allowed.toLowerCase() === host)) return null;
+  return cleanHttps(url);
 }
 
-/** Prefer a stable guid. Fall back to the link with tracking params removed. */
-export function canonicalFor(guid: string | null, link: string): string {
+/**
+ * Link first, then a guid that is itself an https URL on an allowed host.
+ * A non-URL guid is not a source_url, and an invalid link is never returned raw.
+ */
+export function sourceUrlFor(
+  link: string,
+  guid: string | null,
+  allowedHosts: readonly string[],
+): string | null {
+  const fromLink = officialHttpsUrl(link, allowedHosts);
+  if (fromLink) return fromLink;
+  if (!guid) return null;
+  return officialHttpsUrl(guid, allowedHosts);
+}
+
+/** Non-URL guids stay as ids. URL guids must pass the same host check or are ignored. */
+export function canonicalIdentity(
+  guid: string | null,
+  sourceUrl: string,
+  allowedHosts: readonly string[],
+): string {
   const id = guid?.trim() ?? '';
-  if (id) {
-    return isHttpUrl(id) ? normalizeUrl(id) : id;
+  if (!id) return sourceUrl;
+  try {
+    new URL(id);
+  } catch {
+    return id;
   }
-  return normalizeUrl(link);
+  return officialHttpsUrl(id, allowedHosts) ?? sourceUrl;
 }
 
 export function claudeCanonical(dateIso: string, title: string): string {

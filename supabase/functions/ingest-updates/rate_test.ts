@@ -55,7 +55,17 @@ Deno.test('a mocked model publishes, skips, and stops on a spend limit', async (
 
   const failed = await rateItem(ITEM, client({ status: 500, body: { error: { code: 'server_error' } } }), signal);
   assertEquals(failed.kind, 'http');
-  if (failed.kind === 'http') assertEquals(failed.stopRun, false);
+  if (failed.kind === 'http') assertEquals(failed.stopRun, true);
+
+  const quota = await rateItem(ITEM, client({
+    status: 429,
+    body: { error: { code: 'insufficient_quota' } },
+  }), signal);
+  assertEquals(quota, { kind: 'http', status: 429, code: 'insufficient_quota', stopRun: true });
+
+  const badRequest = await rateItem(ITEM, client({ status: 400, body: { error: { code: 'invalid_request' } } }), signal);
+  assertEquals(badRequest.kind, 'http');
+  if (badRequest.kind === 'http') assertEquals(badRequest.stopRun, false);
 
   const invalid = await rateItem(ITEM, client({
     status: 200,

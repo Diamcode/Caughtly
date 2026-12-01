@@ -24,7 +24,10 @@ export const STOP_CODES = [
   'organization_spend_limit_exceeded',
   'organization_usage_limit_exceeded',
   'credit_balance_exhausted',
+  'insufficient_quota',
 ] as const;
+
+export const MAX_FEED_BYTES = 3 * 1024 * 1024;
 
 export const USER_AGENT = 'CaughtlyIngest/1.0';
 export const SOURCE_START = '<<<SOURCE';

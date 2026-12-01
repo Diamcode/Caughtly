@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.120.0';
 
-import { LEASE_SECONDS, MAX_PER_DAY, MODEL } from './constants.ts';
+import { LEASE_SECONDS, MODEL } from './constants.ts';
 import type { RatedUpdate } from './validate.ts';
 
 export type RunPatch = {
@@ -60,9 +60,9 @@ export type IngestDb = {
     incrementAttempt: boolean;
   }): Promise<void>;
   reserveCall(): Promise<number | null>;
-  releaseCall(): Promise<void>;
   addTokens(input: number, output: number): Promise<void>;
-  publish(row: UpdateRow): Promise<void>;
+  /** True only when this call inserted a new updates row. */
+  publish(row: UpdateRow): Promise<boolean>;
 };
 
 function fail(error: { message: string } | null, label: string): void {
@@ -133,13 +133,9 @@ export function createDb(client: SupabaseClient): IngestDb {
       fail(error, 'set_item');
     },
     async reserveCall() {
-      const { data, error } = await client.rpc('ingest_reserve_ai_call', { p_max: MAX_PER_DAY });
+      const { data, error } = await client.rpc('ingest_reserve_ai_call');
       fail(error, 'reserve');
       return typeof data === 'number' ? data : null;
-    },
-    async releaseCall() {
-      const { error } = await client.rpc('ingest_release_ai_call');
-      fail(error, 'release');
     },
     async addTokens(input, output) {
       const { error } = await client.rpc('ingest_add_ai_tokens', {
@@ -149,11 +145,12 @@ export function createDb(client: SupabaseClient): IngestDb {
       fail(error, 'tokens');
     },
     async publish(row) {
-      const { error } = await client.from('updates').upsert(row, {
+      const { data, error } = await client.from('updates').upsert(row, {
         onConflict: 'source_key',
         ignoreDuplicates: true,
-      });
+      }).select('source_key');
       fail(error, 'publish');
+      return Array.isArray(data) && data.length > 0;
     },
   };
 }
