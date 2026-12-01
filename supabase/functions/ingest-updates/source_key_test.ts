@@ -11,11 +11,14 @@ Deno.test('keeps https links on an allowed host and strips tracking', () => {
   );
 });
 
-Deno.test('drops javascript and foreign hosts without rewriting the protocol', () => {
+Deno.test('upgrades http only on an allowed host', () => {
   assertEquals(officialHttpsUrl('javascript:alert(1)', CURSOR), null);
   assertEquals(officialHttpsUrl('http://evil.example/phish', CURSOR), null);
   assertEquals(officialHttpsUrl('https://evil.example/phish', CURSOR), null);
-  assertEquals(officialHttpsUrl('http://cursor.com/changelog/voice', CURSOR), null);
+  assertEquals(
+    officialHttpsUrl('http://cursor.com/changelog/voice', CURSOR),
+    'https://cursor.com/changelog/voice',
+  );
   assertEquals(
     sourceUrlFor('javascript:alert(1)', 'not-https', CURSOR),
     null,

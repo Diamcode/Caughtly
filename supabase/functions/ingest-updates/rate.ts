@@ -23,7 +23,7 @@ const STOP = new Set<string>(STOP_CODES);
 
 export function httpStopsRun(status: number, code: string | null): boolean {
   if (code != null && STOP.has(code)) return true;
-  return status === 401 || status === 403 || status === 429 || status >= 500;
+  return status === 401 || status === 403 || status === 404 || status === 429 || status >= 500;
 }
 
 function errorCode(body: unknown): string | null {

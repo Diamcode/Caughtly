@@ -11,7 +11,10 @@ function cleanHttps(url: URL): string {
   return url.toString();
 }
 
-/** Accept only an https URL whose host is on the list. Never rewrites the protocol. */
+/**
+ * https URL on an allowed host. http is upgraded to https only when the host
+ * is already allowed. javascript: and every other host are rejected as-is.
+ */
 export function officialHttpsUrl(raw: string, allowedHosts: readonly string[]): string | null {
   let url: URL;
   try {
@@ -19,9 +22,11 @@ export function officialHttpsUrl(raw: string, allowedHosts: readonly string[]): 
   } catch {
     return null;
   }
-  if (url.protocol !== 'https:' || url.username !== '' || url.password !== '') return null;
+  if (url.username !== '' || url.password !== '') return null;
   const host = url.hostname.toLowerCase();
   if (!allowedHosts.some((allowed) => allowed.toLowerCase() === host)) return null;
+  if (url.protocol === 'http:') url.protocol = 'https:';
+  if (url.protocol !== 'https:') return null;
   return cleanHttps(url);
 }
 

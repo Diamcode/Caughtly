@@ -104,7 +104,8 @@ grant select, insert, update on ingest.source_runs, ingest.items, ingest.ai_usag
 comment on schema ingest is
   'Service-role ingest log. Do not add this schema to the Data API exposed schemas.';
 
--- Future functions in public must not be executable by the Data API roles.
+-- Future functions must not be executable by PUBLIC, including ones outside public.
+alter default privileges revoke execute on functions from public;
 alter default privileges in schema public
   revoke execute on functions from public, anon, authenticated;
 
@@ -221,8 +222,8 @@ security invoker
 stable
 set search_path = ''
 as $fn$
-  select pg_catalog.coalesce(pg_catalog.array_agg(k), '{}')
-  from pg_catalog.unnest(pg_catalog.coalesce(p_keys, '{}')) as k
+  select coalesce(pg_catalog.array_agg(k), '{}')
+  from pg_catalog.unnest(coalesce(p_keys, '{}')) as k
   where exists (
     select 1 from public.updates u where u.source_key = k
   )
@@ -312,7 +313,7 @@ begin
   set status = p_status,
       skip_reason = pg_catalog.left(p_skip_reason, 300),
       error = pg_catalog.left(p_error, 500),
-      model = pg_catalog.coalesce(p_model, model),
+      model = coalesce(p_model, model),
       ai_result = p_ai,
       attempt_count = attempt_count + case when p_increment_attempt then 1 else 0 end,
       updated_at = pg_catalog.now()

@@ -291,6 +291,31 @@ Deno.test('insufficient_quota stops without using an attempt', async () => {
   assertEquals(db.updates.length, 0);
 });
 
+Deno.test('a retired-model 404 stops without using an attempt', async () => {
+  const db = memoryDb();
+  const key = await sourceKey(
+    'cursor',
+    officialHttpsUrl('https://cursor.com/changelog/voice?utm_source=x', ['cursor.com', 'www.cursor.com']) ?? '',
+  );
+  const report = await runIngest({
+    db,
+    openAiKey: 'test-key',
+    now: () => NOW,
+    model: {
+      complete() {
+        return Promise.resolve({ status: 404, body: { error: { code: 'model_not_found' } } });
+      },
+    },
+    fetch(url) {
+      if (url.includes('cursor.com')) return Promise.resolve(new Response(RSS, { status: 200 }));
+      return Promise.resolve(new Response('<rss><channel></channel></rss>', { status: 200 }));
+    },
+  });
+  assertEquals(report.stopped, 'model_not_found');
+  assertEquals(db.calls, 1);
+  assertEquals(db.attemptsOf(key), 0);
+});
+
 const BAD_RSS = `<?xml version="1.0"?>
 <rss version="2.0"><channel>
   <item>

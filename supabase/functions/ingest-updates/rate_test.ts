@@ -63,6 +63,9 @@ Deno.test('a mocked model publishes, skips, and stops on a spend limit', async (
   }), signal);
   assertEquals(quota, { kind: 'http', status: 429, code: 'insufficient_quota', stopRun: true });
 
+  const retired = await rateItem(ITEM, client({ status: 404, body: { error: { code: 'model_not_found' } } }), signal);
+  assertEquals(retired, { kind: 'http', status: 404, code: 'model_not_found', stopRun: true });
+
   const badRequest = await rateItem(ITEM, client({ status: 400, body: { error: { code: 'invalid_request' } } }), signal);
   assertEquals(badRequest.kind, 'http');
   if (badRequest.kind === 'http') assertEquals(badRequest.stopRun, false);
