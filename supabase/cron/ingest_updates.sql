@@ -24,3 +24,11 @@ select cron.schedule(
   );
   $$
 );
+
+-- Daily retention. Plain SQL as postgres. No HTTP call and no secret.
+-- Scheduling the same job name again replaces the previous command.
+select cron.schedule(
+  'ingest-cleanup-daily',
+  '40 3 * * *',
+  $$ select ingest.cleanup(); $$
+);
