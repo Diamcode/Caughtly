@@ -1,0 +1,6 @@
+# Public project ref. The ingest function does not accept a user JWT.
+# Callers must send the x-ingest-secret header. See supabase/cron/ingest_updates.sql.
+project_id = "qrlteljsdtpsoppmyeqq"
+
+[functions.ingest-updates]
+verify_jwt = false
