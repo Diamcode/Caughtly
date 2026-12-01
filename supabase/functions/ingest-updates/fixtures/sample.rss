@@ -1,0 +1,23 @@
+<?xml version="1.0"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+  <channel>
+    <item>
+      <title><![CDATA[Voice mode]]></title>
+      <link>https://cursor.com/changelog/voice?utm_campaign=a#top</link>
+      <pubDate>Mon, 30 Nov 2026 20:10:00 GMT</pubDate>
+      <content:encoded><![CDATA[<p>Talk to agents.</p>]]></content:encoded>
+    </item>
+    <item>
+      <title>No date</title>
+      <link>https://cursor.com/changelog/nodate</link>
+      <description>Missing</description>
+    </item>
+    <item>
+      <guid>cursor-old</guid>
+      <title>Old note</title>
+      <link>https://cursor.com/changelog/old</link>
+      <pubDate>Mon, 01 Jan 2024 00:00:00 GMT</pubDate>
+      <description>Ancient</description>
+    </item>
+  </channel>
+</rss>

@@ -1,0 +1,347 @@
+import {
+  FETCH_TIMEOUT_MS,
+  MAX_PER_RUN,
+  MAX_PER_SOURCE,
+  MAX_STORED_BODY,
+  RUN_DEADLINE_MS,
+  USER_AGENT,
+} from './constants.ts';
+import type { IngestDb, RunPatch, UpdateRow } from './db.ts';
+import { parseFeed } from './parse_feed.ts';
+import { parseReleaseNotes } from './parse_markdown.ts';
+import { rateItem, type ModelClient } from './rate.ts';
+import { roundRobin } from './select.ts';
+import { canonicalFor, claudeCanonical, sourceKey } from './source_key.ts';
+import { SOURCES, type Source } from './sources.ts';
+import { utcDate, utcHour } from './window.ts';
+
+export type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
+
+export type Deps = {
+  db: IngestDb;
+  model: ModelClient;
+  fetch: FetchLike;
+  now: () => number;
+  openAiKey: string;
+};
+
+type Candidate = {
+  source: Source;
+  title: string;
+  body: string;
+  sourceUrl: string;
+  canonical: string;
+  sourceKey: string;
+  guid: string | null;
+  publishedAt: Date;
+};
+
+type SourceState = {
+  source: Source;
+  runId: string;
+  httpStatus: number | null;
+  error: string | null;
+  seen: number;
+  newCount: number;
+  fresh: Candidate[];
+  rated: number;
+  published: number;
+  skipped: number;
+  capped: boolean;
+};
+
+export type RunReport = {
+  ok: boolean;
+  skipped?: 'already_running';
+  error?: string;
+  stopped?: string | null;
+  ai_calls?: number;
+  sources?: Array<{
+    source: string;
+    status: RunPatch['status'];
+    seen: number;
+    published: number;
+    skipped: number;
+    error: string | null;
+  }>;
+};
+
+function clip(value: string, max: number): string {
+  return value.length <= max ? value : value.slice(0, max);
+}
+
+async function toCandidate(
+  source: Source,
+  title: string,
+  body: string,
+  link: string,
+  guid: string | null,
+  publishedAt: Date,
+): Promise<Candidate | null> {
+  let canonical: string;
+  try {
+    canonical = source.kind === 'markdown'
+      ? claudeCanonical(utcDate(publishedAt), title)
+      : canonicalFor(guid, link);
+  } catch {
+    return null;
+  }
+  return {
+    source,
+    title: clip(title, 500),
+    body: clip(body, MAX_STORED_BODY),
+    sourceUrl: source.pageUrl ?? (canonical.startsWith('https://') ? canonical : link),
+    canonical: clip(canonical, 2000),
+    sourceKey: await sourceKey(source.toolId, canonical),
+    guid: guid ? clip(guid, 500) : null,
+    publishedAt,
+  };
+}
+
+async function readSource(source: Source, text: string, now: Date): Promise<Candidate[]> {
+  if (source.kind === 'markdown') {
+    const notes = parseReleaseNotes(text, now);
+    const items: Candidate[] = [];
+    for (const note of notes) {
+      const item = await toCandidate(source, note.title, note.body, source.pageUrl ?? source.url, null, note.publishedAt);
+      if (item) items.push(item);
+    }
+    return items;
+  }
+  const notes = parseFeed(text, source.toolId, now);
+  const items: Candidate[] = [];
+  for (const note of notes) {
+    const item = await toCandidate(source, note.title, note.body, note.link, note.guid, note.publishedAt);
+    if (item) items.push(item);
+  }
+  return items;
+}
+
+async function fetchSource(source: Source, deps: Deps, deadline: number, runId: string): Promise<SourceState> {
+  const state: SourceState = {
+    source,
+    runId,
+    httpStatus: null,
+    error: null,
+    seen: 0,
+    newCount: 0,
+    fresh: [],
+    rated: 0,
+    published: 0,
+    skipped: 0,
+    capped: false,
+  };
+  if (deps.now() >= deadline) {
+    state.error = 'deadline';
+    return state;
+  }
+  const remain = Math.max(1, deadline - deps.now());
+  try {
+    const response = await deps.fetch(source.url, {
+      headers: {
+        accept: 'application/xml, application/rss+xml, application/atom+xml, text/markdown, text/plain',
+        'user-agent': USER_AGENT,
+      },
+      signal: AbortSignal.timeout(Math.min(FETCH_TIMEOUT_MS, remain)),
+    });
+    state.httpStatus = response.status;
+    if (!response.ok) {
+      state.error = `http ${response.status}`;
+      return state;
+    }
+    const text = await response.text();
+    const parsed = await readSource(source, text, new Date(deps.now()));
+    state.seen = parsed.length;
+    if (parsed.length === 0) return state;
+    const terminal = await deps.db.terminalKeys(parsed.map((item) => item.sourceKey));
+    const unseen = parsed.filter((item) => !terminal.has(item.sourceKey));
+    state.newCount = unseen.length;
+    state.fresh = unseen.slice(0, MAX_PER_SOURCE);
+  } catch {
+    state.error = state.error ?? 'fetch_failed';
+  }
+  return state;
+}
+
+function statusFor(state: SourceState): RunPatch['status'] {
+  if (state.error) return 'error';
+  if (state.capped) return 'capped';
+  if (state.seen === 0) return 'empty';
+  return 'ok';
+}
+
+export async function runIngest(deps: Deps): Promise<RunReport> {
+  if (!deps.openAiKey) return { ok: false, error: 'missing_openai_key' };
+
+  const owner = crypto.randomUUID();
+  const locked = await deps.db.tryLock(owner);
+  if (!locked) return { ok: true, skipped: 'already_running' };
+
+  const deadline = deps.now() + RUN_DEADLINE_MS;
+  try {
+    const runIds = await Promise.all(SOURCES.map((source) => deps.db.startRun(source.toolId)));
+    const states = await Promise.all(
+      SOURCES.map((source, index) => fetchSource(source, deps, deadline, runIds[index])),
+    );
+
+    const picked = roundRobin(
+      states.map((state) => state.fresh),
+      MAX_PER_RUN,
+    );
+    const ratedKeys = new Set<string>();
+
+    let aiCalls = 0;
+    let stopped: string | null = null;
+
+    for (const item of picked) {
+      const state = states.find((entry) => entry.source.toolId === item.source.toolId);
+      if (!state) continue;
+      if (deps.now() >= deadline) {
+        state.capped = true;
+        stopped = 'deadline';
+        break;
+      }
+
+      const reserved = await deps.db.reserveCall();
+      if (reserved == null) {
+        state.capped = true;
+        stopped = 'daily_cap';
+        break;
+      }
+
+      await deps.db.saveItem({
+        sourceKey: item.sourceKey,
+        toolId: item.source.toolId,
+        canonical: item.canonical,
+        guid: item.guid,
+        title: item.title,
+        body: item.body,
+        publishedAt: item.publishedAt.toISOString(),
+      });
+
+      let result;
+      try {
+        const remain = Math.max(1, deadline - deps.now());
+        result = await rateItem(item, deps.model, AbortSignal.timeout(remain));
+      } catch {
+        await deps.db.releaseCall();
+        continue;
+      }
+
+      aiCalls += 1;
+      if (result.kind !== 'http' && result.tokens) {
+        await deps.db.addTokens(result.tokens.input, result.tokens.output);
+      }
+      state.rated += 1;
+      ratedKeys.add(item.sourceKey);
+
+      if (result.kind === 'http') {
+        if (result.stopRun) {
+          stopped = result.code ?? 'spend_limit';
+          break;
+        }
+        await deps.db.setItem({
+          sourceKey: item.sourceKey,
+          status: 'error',
+          skipReason: null,
+          error: result.code ?? `http ${result.status}`,
+          ai: null,
+          incrementAttempt: true,
+        });
+        continue;
+      }
+
+      if (result.kind === 'invalid') {
+        await deps.db.setItem({
+          sourceKey: item.sourceKey,
+          status: 'error',
+          skipReason: null,
+          error: result.reason,
+          ai: null,
+          incrementAttempt: true,
+        });
+        continue;
+      }
+
+      if (result.kind === 'skip') {
+        state.skipped += 1;
+        await deps.db.setItem({
+          sourceKey: item.sourceKey,
+          status: 'skipped',
+          skipReason: result.reason,
+          error: null,
+          ai: { skip: true, reason: result.reason },
+          incrementAttempt: false,
+        });
+        continue;
+      }
+
+      const row: UpdateRow = {
+        source_key: item.sourceKey,
+        tool_id: item.source.toolId,
+        tool_name: item.source.toolName,
+        title: result.value.title,
+        summary: result.value.summary,
+        body: result.value.body,
+        published_at: utcDate(item.publishedAt),
+        published_hour: utcHour(item.publishedAt),
+        impact: result.value.impact,
+        for_you: result.value.forYou,
+        changes: result.value.changes,
+        steps: result.value.steps,
+        prompt: result.value.prompt,
+        source_url: item.sourceUrl,
+        relevance: result.value.relevance,
+        roles: result.value.roles,
+        tags: result.value.tags,
+      };
+      await deps.db.publish(row);
+      state.published += 1;
+      await deps.db.setItem({
+        sourceKey: item.sourceKey,
+        status: 'published',
+        skipReason: null,
+        error: null,
+        ai: result.value,
+        incrementAttempt: false,
+      });
+    }
+
+    if (stopped) {
+      for (const state of states) {
+        if (state.fresh.some((item) => !ratedKeys.has(item.sourceKey))) state.capped = true;
+      }
+    }
+
+    const sources = [];
+    for (const state of states) {
+      const status = statusFor(state);
+      await deps.db.finishRun(state.runId, {
+        status,
+        httpStatus: state.httpStatus,
+        itemsSeen: state.seen,
+        itemsNew: state.newCount,
+        itemsRated: state.rated,
+        itemsPublished: state.published,
+        itemsSkipped: state.skipped,
+        error: state.error,
+      });
+      sources.push({
+        source: state.source.toolId,
+        status,
+        seen: state.seen,
+        published: state.published,
+        skipped: state.skipped,
+        error: state.error,
+      });
+    }
+
+    return { ok: true, stopped, ai_calls: aiCalls, sources };
+  } finally {
+    try {
+      await deps.db.unlock(owner);
+    } catch {
+      console.error('ingest unlock failed');
+    }
+  }
+}

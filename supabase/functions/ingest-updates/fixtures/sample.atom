@@ -1,0 +1,10 @@
+<?xml version="1.0"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <entry>
+    <id>https://www.figma.com/release-notes/tokens/?utm_source=x#frag</id>
+    <title><![CDATA[Tokens &amp; grids]]></title>
+    <updated>2026-11-30T16:46:10.532Z</updated>
+    <link rel="alternate" href="https://www.figma.com/release-notes/tokens/"/>
+    <content type="html">&lt;p&gt;Export &lt;b&gt;CSS&lt;/b&gt;.&lt;/p&gt;</content>
+  </entry>
+</feed>
