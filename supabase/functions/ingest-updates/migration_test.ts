@@ -6,6 +6,8 @@
 import { assertEquals } from 'jsr:@std/assert@1.0.19';
 import { PGlite } from 'npm:@electric-sql/pglite@0.6.1';
 
+import { LOOKBACK_MS } from './constants.ts';
+
 const EXPECTED = [
   'ingest_add_ai_tokens',
   'ingest_finish_run',
@@ -22,27 +24,29 @@ function shimSupabase(sql: string): string {
   return sql.replace(/^create extension\b[^;]*;/gim, '-- shimmed extension');
 }
 
+async function applyMigrations(db: PGlite): Promise<void> {
+  await db.exec(`
+    create role anon nologin;
+    create role authenticated nologin;
+    create role service_role nologin bypassrls;
+  `);
+  const dir = new URL('../../migrations/', import.meta.url);
+  const names: string[] = [];
+  for await (const entry of Deno.readDir(dir)) {
+    if (entry.isFile && entry.name.endsWith('.sql')) names.push(entry.name);
+  }
+  names.sort();
+  if (names.length === 0) throw new Error('no migrations');
+  for (const name of names) {
+    const sql = shimSupabase(await Deno.readTextFile(new URL(name, dir)));
+    await db.exec(sql);
+  }
+}
+
 Deno.test('migrations apply, anon cannot call ingest functions, and the daily cap is 20', async () => {
   const db = new PGlite();
   try {
-    await db.exec(`
-      create role anon nologin;
-      create role authenticated nologin;
-      create role service_role nologin bypassrls;
-    `);
-
-    const dir = new URL('../../migrations/', import.meta.url);
-    const names: string[] = [];
-    for await (const entry of Deno.readDir(dir)) {
-      if (entry.isFile && entry.name.endsWith('.sql')) names.push(entry.name);
-    }
-    names.sort();
-    assertEquals(names.length > 0, true);
-
-    for (const name of names) {
-      const sql = shimSupabase(await Deno.readTextFile(new URL(name, dir)));
-      await db.exec(sql);
-    }
+    await applyMigrations(db);
 
     const functions = await db.query<{ proname: string; anon_exec: boolean; auth_exec: boolean }>(`
       select p.proname,
@@ -83,4 +87,92 @@ Deno.test('migrations apply, anon cannot call ingest functions, and the daily ca
   } finally {
     await db.close();
   }
+});
+
+Deno.test('cleanup drops only expired rows and anon cannot run it', async () => {
+  // 40-day catalog retention and 30-day item retention both outlast the
+  // 14-day feed window, so deleting an old updates row cannot make that
+  // item eligible to be rated again.
+  const lookbackDays = LOOKBACK_MS / (24 * 60 * 60 * 1000);
+  assertEquals(lookbackDays, 14);
+  assertEquals(30 > lookbackDays && 40 > 30, true);
+
+  const db = new PGlite();
+  try {
+    await applyMigrations(db);
+    await db.exec(`
+      insert into public.updates (
+        source_key, tool_id, tool_name, title, summary, body,
+        published_at, published_hour, impact, source_url
+      ) values
+        ('keep-update', 'cursor', 'Cursor', 't', 's', 'b', current_date - 10, 12, 'Minor', 'https://cursor.com/changelog/keep'),
+        ('drop-update', 'cursor', 'Cursor', 't', 's', 'b', current_date - 41, 12, 'Minor', 'https://cursor.com/changelog/drop');
+
+      insert into ingest.items (
+        source_key, tool_id, canonical_url, title_raw, body_raw, published_at, status, created_at
+      ) values
+        ('keep-item', 'cursor', 'https://cursor.com/a', 't', 'b', now() - interval '2 days', 'published', now() - interval '2 days'),
+        ('drop-update', 'cursor', 'https://cursor.com/changelog/drop', 't', 'b', now() - interval '41 days', 'published', now() - interval '20 days'),
+        ('old-item', 'cursor', 'https://cursor.com/old', 't', 'b', now() - interval '41 days', 'published', now() - interval '31 days'),
+        ('pending-in-window', 'cursor', 'https://cursor.com/pending', 't', 'b', now() - interval '3 days', 'pending', now() - interval '31 days'),
+        ('pending-stale', 'cursor', 'https://cursor.com/stale', 't', 'b', now() - interval '20 days', 'pending', now() - interval '31 days');
+
+      insert into ingest.source_runs (source_id, started_at, status) values
+        ('cursor', now() - interval '2 days', 'ok'),
+        ('cursor', now() - interval '31 days', 'ok');
+
+      insert into ingest.ai_usage (usage_date, calls) values
+        (current_date - 2, 1),
+        (current_date - 31, 1);
+    `);
+
+    const deleted = await db.query<{
+      updates_deleted: number;
+      items_deleted: number;
+      source_runs_deleted: number;
+      ai_usage_deleted: number;
+    }>('select * from ingest.cleanup()');
+    assertEquals(deleted.rows[0], {
+      updates_deleted: 1,
+      items_deleted: 2,
+      source_runs_deleted: 1,
+      ai_usage_deleted: 1,
+    });
+
+    const updates = await db.query<{ source_key: string }>('select source_key from public.updates order by 1');
+    assertEquals(updates.rows.map((row) => row.source_key), ['keep-update']);
+
+    const items = await db.query<{ source_key: string }>('select source_key from ingest.items order by 1');
+    assertEquals(items.rows.map((row) => row.source_key), ['drop-update', 'keep-item', 'pending-in-window']);
+
+    const runs = await db.query<{ n: number }>(
+      "select count(*)::int as n from ingest.source_runs where started_at > now() - interval '10 days'",
+    );
+    assertEquals(runs.rows[0].n, 1);
+    const usage = await db.query<{ usage_date: string }>(
+      'select usage_date::text from ingest.ai_usage order by 1',
+    );
+    assertEquals(usage.rows.length, 1);
+
+    await db.exec('set role anon');
+    let denied = false;
+    try {
+      await db.query('select * from ingest.cleanup()');
+    } catch (err) {
+      denied = /permission denied/i.test(err instanceof Error ? err.message : String(err));
+      if (!denied) throw err;
+    } finally {
+      await db.exec('reset role');
+    }
+    assertEquals(denied, true);
+  } finally {
+    await db.close();
+  }
+});
+
+Deno.test('cleanup cron is a daily SQL call with no secret', async () => {
+  const sql = await Deno.readTextFile(new URL('../../cron/ingest_updates.sql', import.meta.url));
+  assertEquals(sql.includes("'ingest-cleanup-daily'"), true);
+  assertEquals(sql.includes("'40 3 * * *'"), true);
+  assertEquals(sql.includes('select ingest.cleanup()'), true);
 });
