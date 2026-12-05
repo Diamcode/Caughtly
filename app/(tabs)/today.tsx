@@ -409,7 +409,7 @@ const styles = StyleSheet.create({
   },
   heroCount: {
     alignItems: 'center',
-    marginTop: -44,
+    marginTop: spacing.sm,
     gap: spacing.sm,
     overflow: 'visible',
   },
