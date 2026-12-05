@@ -13,6 +13,14 @@ Deno.test('the chat request pins the model and keeps feed text out of the system
   assertEquals(request.reasoning_effort, 'none');
   assertEquals(request.max_completion_tokens, 600);
   assertEquals(request.response_format.json_schema.strict, true);
+  const schema = request.response_format.json_schema.schema;
+  assertEquals(schema.required.includes('importance'), true);
+  assertEquals(schema.properties.for_you.required.includes('marketing'), true);
+  assertEquals(schema.properties.relevance.required.includes('marketing'), true);
+  assertEquals(schema.properties.roles.items.enum.includes('marketing'), true);
+  assertEquals(schema.properties.importance, { type: 'integer', minimum: 0, maximum: 100 });
+  assertEquals(SYSTEM_PROMPT.includes('marketing is for people who write, campaign, and publish content.'), true);
+  assertEquals(SYSTEM_PROMPT.includes('Do not copy a role\'s relevance into importance.'), true);
   assertEquals('tools' in request, false);
   assertEquals(request.messages[0].content, SYSTEM_PROMPT);
   assertEquals(request.messages[0].content.includes(title), false);

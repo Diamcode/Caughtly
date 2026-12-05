@@ -12,6 +12,7 @@ export type RatedUpdate = {
   steps: string[] | null;
   prompt: string | null;
   tags: string[];
+  importance: number;
 };
 
 export type Verdict =
@@ -25,6 +26,13 @@ function isRole(value: string): value is Role {
 
 function isImpact(value: string): value is Impact {
   return (IMPACTS as readonly string[]).includes(value);
+}
+
+function readImportance(value: unknown): number | 'bad' {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > 100) {
+    return 'bad';
+  }
+  return value;
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -55,6 +63,9 @@ export function validateAiOutput(input: unknown): Verdict {
   if (typeof raw.impact !== 'string' || !isImpact(raw.impact)) {
     return { ok: false, reason: 'impact' };
   }
+
+  const importance = readImportance(raw.importance);
+  if (importance === 'bad') return { ok: false, reason: 'importance' };
 
   if (!Array.isArray(raw.roles) || raw.roles.some((role) => typeof role !== 'string' || !isRole(role))) {
     return { ok: false, reason: 'roles' };
@@ -143,6 +154,7 @@ export function validateAiOutput(input: unknown): Verdict {
       steps,
       prompt,
       tags,
+      importance,
     },
   };
 }

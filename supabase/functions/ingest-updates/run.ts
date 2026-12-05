@@ -387,6 +387,7 @@ export async function runIngest(deps: Deps): Promise<RunReport> {
         relevance: result.value.relevance,
         roles: result.value.roles,
         tags: result.value.tags,
+        importance: result.value.importance,
       };
       const inserted = await deps.db.publish(row);
       if (inserted) state.published += 1;

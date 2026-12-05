@@ -16,7 +16,7 @@ export const RELEVANCE_MIN = 40;
 export const LOOKBACK_MS = 14 * 24 * 60 * 60 * 1000;
 export const FUTURE_SKEW_MS = 24 * 60 * 60 * 1000;
 
-export const ROLES = ['designer', 'engineer', 'product', 'founder', 'other'] as const;
+export const ROLES = ['designer', 'engineer', 'product', 'founder', 'marketing', 'other'] as const;
 export type Role = (typeof ROLES)[number];
 
 export const IMPACTS = ['Big', 'Useful', 'Minor'] as const;

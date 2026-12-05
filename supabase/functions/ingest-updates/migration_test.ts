@@ -240,6 +240,88 @@ Deno.test('new ingest tools are allowed and midjourney stays out of the job', as
   }
 });
 
+Deno.test('marketing is an allowed role and importance is nullable 0 to 100', async () => {
+  const db = new PGlite();
+  try {
+    await applyMigrations(db);
+    await db.exec(`
+      insert into public.updates (
+        source_key, tool_id, tool_name, title, summary, body,
+        published_at, published_hour, impact, source_url, roles, importance
+      ) values
+        (
+          'marketing-row', 'claude', 'Claude', 't', 's', 'b',
+          current_date, 12, 'Useful', 'https://claude.com/changelog/m',
+          array['marketing'], 100
+        ),
+        (
+          'legacy-row', 'cursor', 'Cursor', 't', 's', 'b',
+          current_date, 11, 'Minor', 'https://cursor.com/changelog/legacy',
+          array['engineer'], null
+        );
+    `);
+    const rows = await db.query<{ source_key: string; importance: number | null }>(
+      'select source_key, importance from public.updates order by source_key',
+    );
+    assertEquals(rows.rows, [
+      { source_key: 'legacy-row', importance: null },
+      { source_key: 'marketing-row', importance: 100 },
+    ]);
+
+    await db.exec(`
+      insert into public.updates (
+        source_key, tool_id, tool_name, title, summary, body,
+        published_at, published_hour, impact, source_url
+      ) values (
+        'omitted', 'figma', 'Figma', 't', 's', 'b',
+        current_date, 10, 'Minor', 'https://www.figma.com/release-notes/omitted'
+      );
+    `);
+    const omitted = await db.query<{ importance: number | null }>(
+      "select importance from public.updates where source_key = 'omitted'",
+    );
+    assertEquals(omitted.rows[0].importance, null);
+
+    let badRole = false;
+    try {
+      await db.exec(`
+        insert into public.updates (
+          source_key, tool_id, tool_name, title, summary, body,
+          published_at, published_hour, impact, source_url, roles
+        ) values (
+          'bad-role', 'cursor', 'Cursor', 't', 's', 'b',
+          current_date, 9, 'Minor', 'https://cursor.com/changelog/bad',
+          array['nope']
+        );
+      `);
+    } catch (err) {
+      badRole = /check/i.test(err instanceof Error ? err.message : String(err));
+      if (!badRole) throw err;
+    }
+    assertEquals(badRole, true);
+
+    let badScore = false;
+    try {
+      await db.exec(`
+        insert into public.updates (
+          source_key, tool_id, tool_name, title, summary, body,
+          published_at, published_hour, impact, source_url, importance
+        ) values (
+          'bad-score', 'cursor', 'Cursor', 't', 's', 'b',
+          current_date, 8, 'Minor', 'https://cursor.com/changelog/score',
+          101
+        );
+      `);
+    } catch (err) {
+      badScore = /check/i.test(err instanceof Error ? err.message : String(err));
+      if (!badScore) throw err;
+    }
+    assertEquals(badScore, true);
+  } finally {
+    await db.close();
+  }
+});
+
 Deno.test('cleanup cron is a daily SQL call with no secret', async () => {
   const sql = await Deno.readTextFile(new URL('../../cron/ingest_updates.sql', import.meta.url));
   assertEquals(sql.includes("'ingest-cleanup-daily'"), true);

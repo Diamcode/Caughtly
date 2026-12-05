@@ -25,9 +25,24 @@ const published = {
   summary: 'Talk to the agent.',
   body: 'A two-way voice conversation is available.',
   impact: 'Useful',
-  for_you: { designer: null, engineer: 'Listen while it works.', product: null, founder: null, other: null },
-  relevance: { designer: null, engineer: 80, product: null, founder: null, other: null },
+  for_you: {
+    designer: null,
+    engineer: 'Listen while it works.',
+    product: null,
+    founder: null,
+    marketing: null,
+    other: null,
+  },
+  relevance: {
+    designer: null,
+    engineer: 80,
+    product: null,
+    founder: null,
+    marketing: null,
+    other: null,
+  },
   roles: ['engineer'],
+  importance: 70,
   changes: ['Voice chat is in the agents window.', 'Dictation still types into the input.'],
   steps: null,
   prompt: null,
@@ -44,6 +59,7 @@ Deno.test('a mocked model publishes, skips, and stops on a spend limit', async (
   });
   const publishedResult = await rateItem(ITEM, ok, signal);
   assertEquals(publishedResult.kind, 'publish');
+  if (publishedResult.kind === 'publish') assertEquals(publishedResult.value.importance, 70);
   assertEquals(ok.requests[0].model, 'gpt-6-luna');
   assertEquals(ok.requests[0].reasoning_effort, 'none');
 
