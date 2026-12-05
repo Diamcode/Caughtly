@@ -111,13 +111,3 @@ export const shadow = {
     elevation: 8,
   },
 };
-
-/** Icon + label row of the tab bar, excluding the home indicator. */
-export const tabBarContentHeight = 56;
-
-/** Extra bottom padding so the last list items aren’t tight against the tab bar */
-export const tabBarClearance = tabBarContentHeight + spacing.md;
-
-export function tabScreenBottomPad(bottomInset: number) {
-  return bottomInset + tabBarContentHeight + spacing.md;
-}
