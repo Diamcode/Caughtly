@@ -1,0 +1,127 @@
+import { decodeEntities, stripHtml } from './text.ts';
+import { inWindow, utcDate } from './window.ts';
+
+const MONTHS: Record<string, number> = {
+  jan: 0,
+  feb: 1,
+  mar: 2,
+  apr: 3,
+  may: 4,
+  jun: 5,
+  jul: 6,
+  aug: 7,
+  sep: 8,
+  oct: 9,
+  nov: 10,
+  dec: 11,
+};
+
+/** One path segment, the shape of https://claude.com/changelog/<slug>. */
+const ENTRY_PATH = /^\/changelog\/[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+export type NoteItem = {
+  title: string;
+  body: string;
+  link: string;
+  publishedAt: Date;
+  dateIso: string;
+};
+
+export type ChangelogParse = {
+  /** `<article data-post>` elements in the document, before the date window. */
+  posts: number;
+  items: NoteItem[];
+};
+
+function attr(attrs: string, name: string): string | null {
+  const re = new RegExp(`${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'i');
+  const match = attrs.match(re);
+  return match ? (match[1] ?? match[2] ?? null) : null;
+}
+
+function parseAbbrevDate(text: string): Date | null {
+  const match = text.match(/^([A-Za-z]{3})\s+(\d{1,2}),\s+(\d{4})$/);
+  if (!match) return null;
+  const month = MONTHS[match[1].toLowerCase()];
+  if (month == null) return null;
+  const day = Number(match[2]);
+  const year = Number(match[3]);
+  const date = new Date(Date.UTC(year, month, day, 12, 0, 0));
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month || date.getUTCDate() !== day) {
+    return null;
+  }
+  return date;
+}
+
+function findDate(block: string): Date | null {
+  for (const match of block.matchAll(/<span\b[^>]*>([\s\S]*?)<\/span>/gi)) {
+    const date = parseAbbrevDate(stripHtml(match[1]));
+    if (date) return date;
+  }
+  return null;
+}
+
+/**
+ * Entry links are a single /changelog/<slug> path on the changelog host.
+ * Filter links (/changelog?product=claude) and any other host are dropped.
+ */
+function entryLink(href: string, page: URL): string | null {
+  const raw = decodeEntities(href).trim();
+  if (!raw) return null;
+  let url: URL;
+  try {
+    url = new URL(raw, page);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'https:' || url.username !== '' || url.password !== '') return null;
+  if (url.hostname.toLowerCase() !== page.hostname.toLowerCase()) return null;
+  if (url.search !== '' || url.hash !== '') return null;
+  const path = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, '') : url.pathname;
+  if (!ENTRY_PATH.test(path)) return null;
+  return `https://${url.hostname.toLowerCase()}${path}`;
+}
+
+/**
+ * Claude's product changelog is server-rendered HTML: each note is an
+ * `<article data-post>` with an abbreviated date, an h2 entry link, and a
+ * summary paragraph. Date-only notes are stored at 12:00 UTC.
+ * `posts` counts those articles even when the date window drops them.
+ */
+export function parseChangelog(html: string, now: Date, pageUrl: string): ChangelogParse {
+  let page: URL | null = null;
+  try {
+    const parsed = new URL(pageUrl);
+    if (parsed.protocol === 'https:') page = parsed;
+  } catch {
+    page = null;
+  }
+
+  const items: NoteItem[] = [];
+  let posts = 0;
+  for (const match of html.matchAll(/<article\b([^>]*)>([\s\S]*?)<\/article>/gi)) {
+    if (!/\bdata-post\b/.test(match[1])) continue;
+    posts += 1;
+    const block = match[2];
+    const heading = block.match(/<h2\b[^>]*>\s*<a\b([^>]*)>([\s\S]*?)<\/a>/i);
+    if (!heading) continue;
+    const href = attr(heading[1], 'href');
+    const title = stripHtml(heading[2]);
+    const published = findDate(block);
+    const paragraph = heading.index == null
+      ? null
+      : block.slice(heading.index + heading[0].length).match(/<p\b[^>]*>([\s\S]*?)<\/p>/i);
+    const body = paragraph ? stripHtml(paragraph[1]) : '';
+    const link = href && page ? entryLink(href, page) : null;
+    if (!published || !title || !body || !link || !inWindow(published, now)) continue;
+    items.push({
+      title,
+      body,
+      link,
+      publishedAt: published,
+      dateIso: utcDate(published),
+    });
+  }
+  items.sort((a, b) => b.publishedAt.getTime() - a.publishedAt.getTime());
+  return { posts, items };
+}

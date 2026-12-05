@@ -9,7 +9,7 @@ import {
 import type { IngestDb, RunPatch, UpdateRow } from './db.ts';
 import { readLimitedBody } from './fetch_body.ts';
 import { parseFeed } from './parse_feed.ts';
-import { parseReleaseNotes } from './parse_markdown.ts';
+import { parseChangelog } from './parse_changelog.ts';
 import { rateItem, type ModelClient } from './rate.ts';
 import { roundRobin } from './select.ts';
 import { canonicalIdentity, claudeCanonical, officialHttpsUrl, sourceKey, sourceUrlFor } from './source_key.ts';
@@ -80,7 +80,7 @@ async function toCandidate(
   publishedAt: Date,
 ): Promise<Candidate | null> {
   const sourceUrl = source.kind === 'markdown'
-    ? officialHttpsUrl(source.pageUrl ?? '', source.allowedHosts)
+    ? officialHttpsUrl(link, source.allowedHosts)
     : sourceUrlFor(link, guid, source.allowedHosts);
   if (!sourceUrl) return null;
 
@@ -106,10 +106,11 @@ async function toCandidate(
 
 async function readSource(source: Source, text: string, now: Date): Promise<Candidate[]> {
   if (source.kind === 'markdown') {
-    const notes = parseReleaseNotes(text, now);
+    const parsed = parseChangelog(text, now, source.pageUrl ?? source.url);
+    if (parsed.posts === 0) throw new Error('parse_empty');
     const items: Candidate[] = [];
-    for (const note of notes) {
-      const item = await toCandidate(source, note.title, note.body, source.pageUrl ?? source.url, null, note.publishedAt);
+    for (const note of parsed.items) {
+      const item = await toCandidate(source, note.title, note.body, note.link, null, note.publishedAt);
       if (item) items.push(item);
     }
     return items;
@@ -176,7 +177,9 @@ async function fetchSource(source: Source, deps: Deps, deadline: number, runId: 
     state.fresh = unseen.slice(0, MAX_PER_SOURCE);
   } catch (err) {
     const message = err instanceof Error ? err.message : '';
-    state.error = message === 'too_large' || message === 'redirect' ? message : (state.error ?? 'fetch_failed');
+    state.error = message === 'too_large' || message === 'redirect' || message === 'parse_empty'
+      ? message
+      : (state.error ?? 'fetch_failed');
   }
   return state;
 }

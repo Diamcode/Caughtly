@@ -28,6 +28,6 @@ Deno.test('v1 fetches the five planned sources', () => {
     ['cursor', 'https://cursor.com/changelog/rss.xml'],
     ['linear', 'https://linear.app/rss/changelog.xml'],
     ['notion', 'https://www.notion.com/releases/rss.xml'],
-    ['claude', 'https://support.claude.com/en/articles/12138966-release-notes.md'],
+    ['claude', 'https://claude.com/changelog'],
   ]);
 });

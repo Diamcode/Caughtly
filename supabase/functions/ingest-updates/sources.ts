@@ -6,7 +6,7 @@ export type Source = {
   kind: 'feed' | 'markdown';
   /** URL the function fetches. */
   url: string;
-  /** Official page stored on Claude items. Feed items use their own link. */
+  /** Page used to resolve Claude entry links. Feed items use their own link. */
   pageUrl?: string;
   /** Hosts allowed on source_url. Protocol must already be https. */
   allowedHosts: readonly string[];
@@ -45,8 +45,8 @@ export const SOURCES: readonly Source[] = [
     toolId: 'claude',
     toolName: 'Claude',
     kind: 'markdown',
-    url: 'https://support.claude.com/en/articles/12138966-release-notes.md',
-    pageUrl: 'https://support.claude.com/en/articles/12138966-release-notes',
-    allowedHosts: ['support.claude.com'],
+    url: 'https://claude.com/changelog',
+    pageUrl: 'https://claude.com/changelog',
+    allowedHosts: ['claude.com'],
   },
 ];
