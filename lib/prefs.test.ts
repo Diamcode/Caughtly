@@ -3,9 +3,11 @@ import { describe, it } from 'node:test';
 
 import type { ToolId } from '../data/types.ts';
 import {
+  activeTools,
   briefingPrefsChanged,
   DEFAULT_PREFS,
   mergePrefs,
+  normalizePrefs,
   type Prefs,
 } from './prefs.ts';
 
@@ -14,11 +16,17 @@ function prefs(patch: Partial<Prefs> = {}): Prefs {
 }
 
 describe('briefingPrefsChanged', () => {
-  it('prompts when the role changes', () => {
+  it('prompts when the role set changes', () => {
     assert.equal(
-      briefingPrefsChanged(DEFAULT_PREFS, prefs({ role: 'engineer' })),
+      briefingPrefsChanged(DEFAULT_PREFS, prefs({ roles: ['engineer'] })),
       true
     );
+  });
+
+  it('stays quiet when only the role order changes', () => {
+    const before = prefs({ roles: ['designer', 'engineer'] });
+    const after = prefs({ roles: ['engineer', 'designer'] });
+    assert.equal(briefingPrefsChanged(before, after), false);
   });
 
   it('stays quiet when prefs are identical', () => {
@@ -66,9 +74,9 @@ describe('briefingPrefsChanged', () => {
 });
 
 describe('mergePrefs', () => {
-  it('changes role and keeps the rest of the saved prefs', () => {
-    const next = mergePrefs(DEFAULT_PREFS, { role: 'founder' });
-    assert.equal(next.role, 'founder');
+  it('changes roles and keeps the rest of the saved prefs', () => {
+    const next = mergePrefs(DEFAULT_PREFS, { roles: ['founder'] });
+    assert.deepEqual(next.roles, ['founder']);
     assert.deepEqual(next.tools, DEFAULT_PREFS.tools);
     assert.equal(next.trackedTool, DEFAULT_PREFS.trackedTool);
     assert.equal(next.isPro, DEFAULT_PREFS.isPro);
@@ -79,10 +87,83 @@ describe('mergePrefs', () => {
   it('leaves a sibling read list untouched', () => {
     const readState = { readIds: ['u1'] };
     const snapshot = structuredClone(readState);
-    const next = mergePrefs(DEFAULT_PREFS, { role: 'engineer' });
+    const next = mergePrefs(DEFAULT_PREFS, { roles: ['engineer'] });
 
     assert.deepEqual(readState, snapshot);
     assert.equal(Object.hasOwn(next, 'readIds'), false);
     assert.deepEqual(next.tools, DEFAULT_PREFS.tools);
+  });
+});
+
+describe('normalizePrefs', () => {
+  it('reads a legacy single role and keeps the other saved fields', () => {
+    const next = normalizePrefs({
+      role: 'engineer',
+      tools: ['linear'],
+      trackedTool: 'linear',
+      isPro: true,
+      catchUpTime: '10:30',
+      notifications: true,
+    });
+
+    assert.deepEqual(next.roles, ['engineer']);
+    assert.deepEqual(next.tools, ['linear']);
+    assert.equal(next.trackedTool, 'linear');
+    assert.equal(next.isPro, true);
+    assert.equal(next.catchUpTime, '10:30');
+    assert.equal(next.notifications, true);
+    assert.equal(Object.hasOwn(next, 'role'), false);
+  });
+
+  it('keeps two roles, drops a third, and ignores a leftover role', () => {
+    assert.deepEqual(
+      normalizePrefs({ roles: ['founder', 'marketing'] }).roles,
+      ['founder', 'marketing']
+    );
+    assert.deepEqual(
+      normalizePrefs({
+        roles: ['founder', 'marketing', 'engineer'],
+        role: 'designer',
+      }).roles,
+      ['founder', 'marketing']
+    );
+  });
+
+  it('drops unknown and duplicate roles', () => {
+    assert.deepEqual(
+      normalizePrefs({ roles: ['nope', 'engineer', 'engineer'] }).roles,
+      ['engineer']
+    );
+    assert.deepEqual(
+      normalizePrefs({ roles: ['designer', 'designer', 'engineer'] }).roles,
+      ['designer', 'engineer']
+    );
+  });
+
+  it('falls back to the default when roles are missing or empty', () => {
+    assert.deepEqual(normalizePrefs({}).roles, ['designer']);
+    assert.deepEqual(normalizePrefs({ roles: [] }).roles, ['designer']);
+    assert.deepEqual(normalizePrefs({ roles: ['nope'] }).roles, ['designer']);
+    assert.deepEqual(normalizePrefs(null).roles, ['designer']);
+    assert.deepEqual(
+      normalizePrefs({ roles: [], role: 'engineer' }).roles,
+      ['designer']
+    );
+  });
+});
+
+describe('activeTools', () => {
+  it('tracks one tool on Free and every saved tool on Pro', () => {
+    assert.deepEqual(activeTools(DEFAULT_PREFS), ['figma']);
+    assert.deepEqual(
+      activeTools(
+        prefs({
+          isPro: true,
+          tools: ['figma', 'linear'] satisfies ToolId[],
+          trackedTool: 'figma',
+        })
+      ),
+      ['figma', 'linear']
+    );
   });
 });

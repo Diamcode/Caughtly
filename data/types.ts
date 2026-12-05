@@ -3,6 +3,7 @@ export type Role =
   | 'engineer'
   | 'product'
   | 'founder'
+  | 'marketing'
   | 'other';
 
 export type ToolId =
@@ -40,8 +41,10 @@ export type Update = {
   prompt?: string;
   /** Official announcement / docs link */
   sourceUrl: string;
-  /** Higher = more relevant for that role (used to rank top 5) */
+  /** Higher = more relevant for that role */
   relevance: Partial<Record<Role, number>>;
   roles: Role[];
   tags: string[];
+  /** General importance 0–100. Null on rows written before the column existed. */
+  importance: number | null;
 };

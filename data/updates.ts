@@ -8,6 +8,7 @@ const ROLES: readonly Role[] = [
   'engineer',
   'product',
   'founder',
+  'marketing',
   'other',
 ];
 
@@ -31,6 +32,7 @@ type UpdateRow = {
   relevance: unknown;
   roles: string[] | null;
   tags: string[] | null;
+  importance: unknown;
 };
 
 export const DEFAULT_ROLE: Role = 'designer';
@@ -46,7 +48,7 @@ export async function fetchUpdates(): Promise<Update[]> {
   const { data, error } = await supabase
     .from('updates')
     .select(
-      'source_key, tool_id, tool_name, title, summary, body, published_at, published_hour, impact, for_you, changes, steps, prompt, source_url, relevance, roles, tags'
+      'source_key, tool_id, tool_name, title, summary, body, published_at, published_hour, impact, for_you, changes, steps, prompt, source_url, relevance, roles, tags, importance'
     )
     .order('published_at', { ascending: false })
     .order('published_hour', { ascending: true })
@@ -113,9 +115,15 @@ export function roleLabel(role: Role): string {
     engineer: 'Engineer',
     product: 'Product',
     founder: 'Founder',
+    marketing: 'Marketing & content',
     other: 'Other',
   };
   return labels[role];
+}
+
+export function rolesLabel(roles: Role[]): string {
+  if (roles.length === 0) return roleLabel('designer');
+  return roles.map(roleLabel).join(', ');
 }
 
 export function briefingSummary(count: number, role: Role): string {
@@ -189,6 +197,7 @@ function toUpdate(row: UpdateRow): Update | null {
     relevance: asRoleNumbers(row.relevance),
     roles: asRoles(row.roles),
     tags: asStringArray(row.tags),
+    importance: asImportance(row.importance),
   };
 }
 
@@ -221,6 +230,11 @@ function asRoleStrings(value: unknown): Partial<Record<Role, string>> {
     if (isRole(key) && typeof entry === 'string') out[key] = entry;
   }
   return out;
+}
+
+function asImportance(value: unknown): number | null {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return null;
+  return value;
 }
 
 function asRoleNumbers(value: unknown): Partial<Record<Role, number>> {

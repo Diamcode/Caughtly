@@ -20,9 +20,16 @@ function toolList(ids: ToolId[]) {
   return `${names.slice(0, -1).join(', ')}, and ${names[names.length - 1]}`;
 }
 
-function audience(role: Role) {
+function audience(roles: Role[]) {
+  if (roles.length === 0) return 'you';
+  if (roles.length === 1) return audienceOne(roles[0]);
+  return `${audienceOne(roles[0])} and ${audienceOne(roles[1])}`;
+}
+
+function audienceOne(role: Role) {
   if (role === 'other') return 'you';
   if (role === 'product') return 'product';
+  if (role === 'marketing') return 'marketing & content';
   return `${roleLabel(role).toLowerCase()}s`;
 }
 
@@ -70,7 +77,7 @@ export default function PreviewScreen() {
   return (
     <Screen
       title="Here's what changed this week for you"
-      subtitle={`For ${audience(prefs.role)} using ${toolList(prefs.tools)}`}
+      subtitle={`For ${audience(prefs.roles)} using ${toolList(prefs.tools)}`}
       edges={['left', 'right']}
       footer={<Button label="Continue" onPress={onContinue} />}
     >
@@ -85,7 +92,7 @@ export default function PreviewScreen() {
           <BriefingCard
             key={update.id}
             update={update}
-            role={prefs.role}
+            roles={prefs.roles}
             onPress={() => {}}
           />
         ))}

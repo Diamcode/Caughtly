@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 
 import type { Role, ToolId, Update } from '../data/types.ts';
 import {
+  BRIEFING_CAP,
   dayHasCards,
   forYouLine,
   nextInBriefing,
@@ -29,6 +30,7 @@ function update(
     relevance: {},
     roles: [],
     tags: [],
+    importance: null,
     ...partial,
   };
 }
@@ -38,149 +40,194 @@ function ids(items: Update[]): string[] {
 }
 
 describe('selectDay', () => {
-  it('puts an untagged picked-tool card in More, not the main briefing', () => {
+  it('keeps a card that matches the second selected role', () => {
     const card = update({
-      id: 'linear-1',
-      toolId: 'linear',
-      toolName: 'Linear',
-      roles: ['engineer'],
-      relevance: { engineer: 90 },
+      id: 'launch',
+      toolId: 'claude',
+      roles: ['marketing'],
+      relevance: { marketing: 70, designer: 10 },
+      forYou: { marketing: 'Turn this into a launch post.' },
     });
 
     const selection = selectDay([card], DATE, {
-      role: 'designer',
-      pickedTools: ['linear'],
+      roles: ['designer', 'marketing'],
+      pickedTools: ['claude'],
     });
 
-    assert.deepEqual(ids(selection.main), []);
-    assert.equal(selection.more.length, 1);
-    assert.equal(selection.more[0].toolId, 'linear');
-    assert.deepEqual(ids(selection.more[0].preview), ['linear-1']);
-    assert.deepEqual(ids(selection.more[0].rest), []);
-    assert.equal(selection.worthKnowing, null);
+    assert.deepEqual(ids(selection.main), ['launch']);
+    assert.equal(forYouLine(card, ['designer', 'marketing']), 'Turn this into a launch post.');
   });
 
-  it('sorts the main briefing by impact, then role relevance', () => {
+  it('uses the higher-scoring selected role for the for-you line', () => {
+    const card = update({
+      id: 'copy',
+      toolId: 'figma',
+      summary: 'general summary',
+      roles: ['designer', 'engineer'],
+      relevance: { designer: 40, engineer: 90 },
+      forYou: { designer: 'For designers', engineer: 'For engineers' },
+    });
+
+    assert.equal(forYouLine(card, ['designer', 'engineer']), 'For engineers');
+    assert.equal(
+      forYouLine(
+        update({
+          id: 'bare',
+          toolId: 'figma',
+          summary: 'general summary',
+          relevance: { designer: 90, engineer: 40 },
+          forYou: { engineer: 'For engineers' },
+        }),
+        ['designer', 'engineer']
+      ),
+      'general summary'
+    );
+  });
+
+  it('breaks a relevance tie with the earlier selected role', () => {
+    const card = update({
+      id: 'tie',
+      toolId: 'figma',
+      relevance: { designer: 80, engineer: 80 },
+      forYou: { designer: 'Design line', engineer: 'Eng line' },
+    });
+
+    assert.equal(forYouLine(card, ['engineer', 'designer']), 'Eng line');
+    assert.equal(forYouLine(card, ['designer', 'engineer']), 'Design line');
+  });
+
+  it('drops a tag below 40 and a score with no role tag into more', () => {
+    const low = update({
+      id: 'low',
+      toolId: 'figma',
+      roles: ['designer'],
+      relevance: { designer: 39 },
+    });
+    const untagged = update({
+      id: 'untagged',
+      toolId: 'figma',
+      roles: ['engineer'],
+      relevance: { designer: 90 },
+    });
+    const missingScore = update({
+      id: 'missing-score',
+      toolId: 'figma',
+      roles: ['designer'],
+      relevance: {},
+    });
+    const kept = update({
+      id: 'kept',
+      toolId: 'figma',
+      roles: ['designer'],
+      relevance: { designer: 40 },
+    });
+
+    const selection = selectDay([low, untagged, missingScore, kept], DATE, {
+      roles: ['designer'],
+      pickedTools: ['figma'],
+    });
+
+    assert.deepEqual(ids(selection.main), ['kept']);
+    assert.deepEqual(ids(selection.more), ['untagged', 'low', 'missing-score']);
+  });
+
+  it('sorts the briefing by impact, then effective score, then hour', () => {
     const big = update({
       id: 'big',
       toolId: 'figma',
       impact: 'Big',
       roles: ['designer'],
-      relevance: { designer: 10 },
+      relevance: { designer: 40 },
+      publishedHour: 1,
     });
     const high = update({
       id: 'high',
-      toolId: 'figma',
+      toolId: 'claude',
       impact: 'Useful',
-      roles: ['designer'],
-      relevance: { designer: 90 },
+      roles: ['marketing'],
+      relevance: { designer: 20, marketing: 90 },
+      publishedHour: 8,
     });
     const low = update({
       id: 'low',
       toolId: 'figma',
       impact: 'Useful',
       roles: ['designer'],
-      relevance: { designer: 20 },
+      relevance: { designer: 70 },
+      publishedHour: 22,
+    });
+    const earlier = update({
+      id: 'earlier',
+      toolId: 'figma',
+      impact: 'Useful',
+      roles: ['designer'],
+      relevance: { designer: 70 },
+      publishedHour: 9,
     });
 
-    const selection = selectDay([low, big, high], DATE, {
-      role: 'designer',
-      pickedTools: ['figma'],
+    const selection = selectDay([low, big, earlier, high], DATE, {
+      roles: ['designer', 'marketing'],
+      pickedTools: ['figma', 'claude'],
     });
 
-    assert.deepEqual(ids(selection.main), ['big', 'high', 'low']);
+    assert.deepEqual(ids(selection.main), ['big', 'high', 'low', 'earlier']);
   });
 
-  it('places the 6th role match first in that tool’s More group', () => {
-    const roleCards = [100, 90, 80, 70, 60, 50].map((score, index) =>
+  it('caps the main list at 8 and leads more with the overflow', () => {
+    assert.equal(BRIEFING_CAP, 8);
+    const qualifiers = Array.from({ length: 9 }, (_, index) =>
       update({
         id: `role-${index + 1}`,
-        toolId: 'linear',
-        toolName: 'Linear',
+        toolId: 'figma',
         roles: ['designer'],
-        relevance: { designer: score },
+        relevance: { designer: 90 - index },
       })
     );
-    const nonRole = update({
-      id: 'other-card',
-      toolId: 'linear',
-      toolName: 'Linear',
+    const otherTool = update({
+      id: 'noise',
+      toolId: 'notion',
+      toolName: 'Notion',
       impact: 'Big',
       roles: ['engineer'],
-      relevance: { designer: 99 },
+      relevance: { engineer: 99 },
     });
 
-    const selection = selectDay([...roleCards, nonRole], DATE, {
-      role: 'designer',
-      pickedTools: ['linear'],
-    });
-
-    assert.deepEqual(ids(selection.main), [
-      'role-1',
-      'role-2',
-      'role-3',
-      'role-4',
-      'role-5',
-    ]);
-    assert.equal(selection.more.length, 1);
-    assert.equal(selection.more[0].preview[0].id, 'role-6');
-    assert.deepEqual(ids(selection.more[0].preview), ['role-6', 'other-card']);
-    assert.deepEqual(ids(selection.more[0].rest), []);
-    assert.ok(!ids(selection.main).includes('role-6'));
-  });
-
-  it('splits a tool’s More list into a preview of 3 and the rest', () => {
-    const cards = Array.from({ length: 5 }, (_, index) =>
-      update({
-        id: `extra-${index + 1}`,
-        toolId: 'notion',
-        toolName: 'Notion',
-        roles: ['engineer'],
-        impact: index === 0 ? 'Big' : 'Minor',
-        relevance: { designer: 50 - index },
-      })
-    );
-
-    const selection = selectDay(cards, DATE, {
-      role: 'designer',
+    const selection = selectDay([...qualifiers, otherTool], DATE, {
+      roles: ['designer'],
       pickedTools: ['figma', 'notion'],
     });
 
-    assert.deepEqual(ids(selection.main), []);
-    assert.equal(selection.more.length, 1);
-    assert.equal(selection.more[0].toolId, 'notion');
-    assert.deepEqual(ids(selection.more[0].preview), [
-      'extra-1',
-      'extra-2',
-      'extra-3',
-    ]);
-    assert.deepEqual(ids(selection.more[0].rest), ['extra-4', 'extra-5']);
+    assert.equal(selection.main.length, 8);
+    assert.equal(ids(selection.main).includes('role-9'), false);
+    assert.deepEqual(ids(selection.more), ['role-9', 'noise']);
+    assert.equal(Array.isArray(selection.more), true);
   });
 
-  it('orders More groups by the picked-tools list', () => {
-    const linear = update({
-      id: 'linear',
+  it('ignores a duplicate picked tool id and another day', () => {
+    const card = update({
+      id: 'once',
       toolId: 'linear',
       roles: ['engineer'],
+      relevance: { engineer: 80 },
     });
-    const figma = update({
-      id: 'figma',
-      toolId: 'figma',
+    const yesterday = update({
+      id: 'yesterday',
+      toolId: 'linear',
+      publishedAt: '2026-12-04',
       roles: ['engineer'],
+      relevance: { engineer: 90 },
     });
 
-    const selection = selectDay([figma, linear], DATE, {
-      role: 'designer',
-      pickedTools: ['linear', 'figma'],
+    const selection = selectDay([card, yesterday], DATE, {
+      roles: ['engineer'],
+      pickedTools: ['linear', 'linear'],
     });
 
-    assert.deepEqual(
-      selection.more.map((group) => group.toolId),
-      ['linear', 'figma']
-    );
+    assert.deepEqual(ids(selection.main), ['once']);
+    assert.deepEqual(selection.more, []);
   });
 
-  it('keeps one worth-knowing card from an unpicked tool', () => {
+  it('keeps one worth-knowing card from an untracked tool', () => {
     const picked = update({
       id: 'picked',
       toolId: 'figma',
@@ -225,157 +272,182 @@ describe('selectDay', () => {
     const selection = selectDay(
       [picked, low, useful, eighty, higher, newerLower],
       DATE,
-      { role: 'designer', pickedTools: ['figma'] }
+      { roles: ['designer'], pickedTools: ['figma'] }
     );
 
     assert.equal(selection.worthKnowing?.id, 'higher');
     assert.deepEqual(ids(selection.main), []);
-    assert.equal(selection.more[0].preview[0].id, 'picked');
+    assert.deepEqual(ids(selection.more), ['picked']);
   });
 
-  it('drops worth knowing for role other and keeps More empty', () => {
-    const cards = [
-      update({
-        id: 'early',
-        toolId: 'figma',
-        impact: 'Useful',
-        publishedHour: 8,
-        roles: ['designer'],
-        relevance: { designer: 99, founder: 99 },
-      }),
-      update({
-        id: 'late',
-        toolId: 'linear',
-        impact: 'Useful',
-        publishedHour: 18,
-        roles: ['engineer'],
-      }),
-      update({
-        id: 'big',
-        toolId: 'notion',
-        impact: 'Big',
-        publishedHour: 1,
-        relevance: { engineer: 95 },
-      }),
-      update({
-        id: 'sixth-a',
-        toolId: 'figma',
-        impact: 'Minor',
-        publishedHour: 22,
-      }),
-      update({
-        id: 'sixth-b',
-        toolId: 'linear',
-        impact: 'Minor',
-        publishedHour: 21,
-      }),
-      update({
-        id: 'sixth-c',
-        toolId: 'notion',
-        impact: 'Minor',
-        publishedHour: 20,
-      }),
-    ];
+  it('ranks sole other by impact then importance and still requires the tag', () => {
+    const lateLow = update({
+      id: 'late-low',
+      toolId: 'figma',
+      impact: 'Useful',
+      publishedHour: 18,
+      roles: ['other'],
+      relevance: { other: 90, designer: 99 },
+      importance: 10,
+    });
+    const bigHigh = update({
+      id: 'big-high',
+      toolId: 'linear',
+      impact: 'Big',
+      publishedHour: 1,
+      roles: ['other'],
+      relevance: { other: 40 },
+      importance: 50,
+    });
+    const bigNull = update({
+      id: 'big-null',
+      toolId: 'notion',
+      impact: 'Big',
+      publishedHour: 22,
+      roles: ['other'],
+      relevance: { other: 80 },
+      importance: null,
+    });
+    const untagged = update({
+      id: 'untagged',
+      toolId: 'figma',
+      impact: 'Big',
+      roles: ['designer'],
+      relevance: { designer: 99 },
+      importance: 100,
+    });
 
-    const selection = selectDay(cards, DATE, {
-      role: 'other',
+    const selection = selectDay([lateLow, bigNull, untagged, bigHigh], DATE, {
+      roles: ['other'],
       pickedTools: ['figma', 'linear', 'notion'],
     });
 
-    assert.deepEqual(ids(selection.main), [
-      'big',
-      'late',
-      'early',
-      'sixth-a',
-      'sixth-b',
-    ]);
-    assert.deepEqual(selection.more, []);
-    assert.equal(selection.worthKnowing, null);
-    assert.equal(dayHasCards(selection), true);
+    assert.deepEqual(ids(selection.main), ['big-high', 'big-null', 'late-low']);
+    assert.deepEqual(ids(selection.more), ['untagged']);
   });
 
-  it('falls back to the role filter when no tools are picked', () => {
-    const viaForYou = update({
-      id: 'for-you',
-      toolId: 'linear',
-      roles: ['engineer'],
-      forYou: { designer: 'A line for designers' },
-    });
-    const tagged = update({
-      id: 'tagged',
-      toolId: 'figma',
-      roles: ['designer'],
+  it('uses importance for sole-other worth knowing', () => {
+    const eighty = update({
+      id: 'eighty',
+      toolId: 'claude',
       impact: 'Big',
+      importance: 80,
+      relevance: { designer: 10 },
     });
-    const unrelated = update({
-      id: 'unrelated',
+    const seventyNine = update({
+      id: 'seventy-nine',
       toolId: 'notion',
-      roles: ['founder'],
-    });
-    const otherDay = update({
-      id: 'yesterday',
-      toolId: 'figma',
-      publishedAt: '2026-12-04',
-      roles: ['designer'],
-    });
-
-    const selection = selectDay(
-      [viaForYou, tagged, unrelated, otherDay],
-      DATE,
-      { role: 'designer', pickedTools: [] }
-    );
-
-    assert.deepEqual(ids(selection.main), ['tagged', 'for-you']);
-    assert.deepEqual(selection.more, []);
-    assert.equal(selection.worthKnowing, null);
-  });
-
-  it('caps the no-tools fallback at five and does not build More', () => {
-    const cards = Array.from({ length: 6 }, (_, index) =>
-      update({
-        id: `role-${index + 1}`,
-        toolId: 'figma',
-        roles: ['designer'],
-        relevance: { designer: 60 - index },
-      })
-    );
-
-    const selection = selectDay(cards, DATE, {
-      role: 'designer',
-      pickedTools: [],
-    });
-
-    assert.equal(selection.main.length, 5);
-    assert.deepEqual(selection.more, []);
-    assert.equal(ids(selection.main).includes('role-6'), false);
-  });
-
-  it('treats missing relevance as zero', () => {
-    const scored = update({
-      id: 'scored',
-      toolId: 'figma',
-      roles: ['designer'],
-      relevance: { designer: 1 },
+      impact: 'Big',
+      importance: 79,
+      relevance: { other: 100 },
     });
     const missing = update({
       id: 'missing',
+      toolId: 'linear',
+      impact: 'Big',
+      importance: null,
+      relevance: { designer: 100 },
+    });
+    const highRelevance = update({
+      id: 'relevance',
+      toolId: 'cursor',
+      impact: 'Big',
+      importance: 70,
+      relevance: { other: 100 },
+    });
+    const useful = update({
+      id: 'useful',
+      toolId: 'chatgpt',
+      impact: 'Useful',
+      importance: 100,
+    });
+    const tracked = update({
+      id: 'tracked',
       toolId: 'figma',
-      roles: ['designer'],
-      relevance: {},
+      impact: 'Big',
+      importance: 99,
+      roles: ['other'],
+      relevance: { other: 50 },
     });
 
-    const selection = selectDay([missing, scored], DATE, {
-      role: 'designer',
-      pickedTools: ['figma'],
-    });
+    const selection = selectDay(
+      [seventyNine, missing, highRelevance, useful, tracked, eighty],
+      DATE,
+      { roles: ['other'], pickedTools: ['figma'] }
+    );
 
-    assert.deepEqual(ids(selection.main), ['scored', 'missing']);
+    assert.equal(selection.worthKnowing?.id, 'eighty');
+    assert.deepEqual(ids(selection.main), ['tracked']);
   });
 
-  it('returns an empty selection for a day with no cards', () => {
-    const selection = selectDay([], DATE, {
-      role: 'designer',
-      pickedTools: ['figma'],
+  it('ranks a mixed other selection by effective score', () => {
+    const designerHigh = update({
+      id: 'designer-high',
+      toolId: 'figma',
+      impact: 'Useful',
+      roles: ['designer'],
+      relevance: { designer: 90 },
+      importance: 1,
+    });
+    const otherHigh = update({
+      id: 'other-high',
+      toolId: 'figma',
+      impact: 'Useful',
+      roles: ['other'],
+      relevance: { other: 80 },
+      importance: 100,
+    });
+    const designerLow = update({
+      id: 'designer-low',
+      toolId: 'figma',
+      impact: 'Useful',
+      roles: ['designer'],
+      relevance: { designer: 50 },
+      importance: 99,
+    });
+    const worthByScore = update({
+      id: 'by-score',
+      toolId: 'claude',
+      impact: 'Big',
+      relevance: { designer: 80 },
+      importance: 10,
+    });
+    const worthByImportance = update({
+      id: 'by-importance',
+      toolId: 'notion',
+      impact: 'Big',
+      relevance: { designer: 70 },
+      importance: 100,
+    });
+
+    const selection = selectDay(
+      [designerLow, otherHigh, designerHigh, worthByImportance, worthByScore],
+      DATE,
+      { roles: ['designer', 'other'], pickedTools: ['figma'] }
+    );
+
+    assert.deepEqual(ids(selection.main), ['designer-high', 'other-high', 'designer-low']);
+    assert.equal(selection.worthKnowing?.id, 'by-score');
+  });
+
+  it('returns an empty selection when no tools are picked', () => {
+    const tagged = update({
+      id: 'tagged',
+      toolId: 'figma',
+      impact: 'Big',
+      roles: ['designer'],
+      relevance: { designer: 99 },
+    });
+    const outside = update({
+      id: 'outside',
+      toolId: 'claude',
+      impact: 'Big',
+      relevance: { designer: 95 },
+    });
+
+    const selection = selectDay([tagged, outside], DATE, {
+      roles: ['designer'],
+      pickedTools: [],
     });
 
     assert.deepEqual(selection.main, []);
@@ -384,19 +456,35 @@ describe('selectDay', () => {
     assert.equal(dayHasCards(selection), false);
   });
 
-  it('ignores a duplicate picked tool id', () => {
-    const card = update({
-      id: 'once',
-      toolId: 'linear',
+  it('treats a quiet day with other updates as having cards', () => {
+    const noise = update({
+      id: 'noise',
+      toolId: 'figma',
       roles: ['engineer'],
-    });
-    const selection = selectDay([card], DATE, {
-      role: 'designer',
-      pickedTools: ['linear', 'linear'],
+      relevance: { engineer: 80 },
     });
 
-    assert.equal(selection.more.length, 1);
-    assert.deepEqual(ids(selection.more[0].preview), ['once']);
+    const selection = selectDay([noise], DATE, {
+      roles: ['designer'],
+      pickedTools: ['figma'],
+    });
+
+    assert.deepEqual(selection.main, []);
+    assert.equal(selection.worthKnowing, null);
+    assert.deepEqual(ids(selection.more), ['noise']);
+    assert.equal(dayHasCards(selection), true);
+  });
+
+  it('returns an empty selection for a day with no cards', () => {
+    const selection = selectDay([], DATE, {
+      roles: ['designer'],
+      pickedTools: ['figma'],
+    });
+
+    assert.deepEqual(selection.main, []);
+    assert.deepEqual(selection.more, []);
+    assert.equal(selection.worthKnowing, null);
+    assert.equal(dayHasCards(selection), false);
   });
 });
 
@@ -409,19 +497,26 @@ describe('forYouLine', () => {
       forYou: { engineer: 'For engineers' },
     });
 
-    assert.equal(forYouLine(card, 'designer'), 'general summary');
-    assert.equal(forYouLine(card, 'engineer'), 'For engineers');
+    assert.equal(forYouLine(card, ['designer']), 'general summary');
+    assert.equal(forYouLine(card, ['engineer']), 'For engineers');
   });
 });
 
 describe('visibleOrder and nextInBriefing', () => {
-  const cards = Array.from({ length: 9 }, (_, index) =>
+  const mainCards = ['c1', 'c2'].map((id, index) =>
     update({
-      id: `c${index + 1}`,
+      id,
       toolId: 'linear',
-      toolName: 'Linear',
       roles: ['designer'] satisfies Role[],
-      relevance: { designer: 100 - index },
+      relevance: { designer: 90 - index },
+    })
+  );
+  const extra = ['m1', 'm2'].map((id) =>
+    update({
+      id,
+      toolId: 'linear',
+      roles: ['engineer'],
+      relevance: { engineer: 50 },
     })
   );
   const outside = update({
@@ -430,97 +525,39 @@ describe('visibleOrder and nextInBriefing', () => {
     impact: 'Big',
     relevance: { designer: 88 },
   });
-  const selection = selectDay([...cards, outside], DATE, {
-    role: 'designer',
+  const selection = selectDay([...mainCards, ...extra, outside], DATE, {
+    roles: ['designer'],
     pickedTools: ['linear'] satisfies ToolId[],
   });
 
-  it('walks main, the preview, expanded rest, then worth knowing', () => {
-    assert.deepEqual(ids(selection.main), ['c1', 'c2', 'c3', 'c4', 'c5']);
-    assert.deepEqual(ids(selection.more[0].preview), ['c6', 'c7', 'c8']);
-    assert.deepEqual(ids(selection.more[0].rest), ['c9']);
+  it('walks main, expanded more, then worth knowing', () => {
+    assert.deepEqual(ids(selection.main), ['c1', 'c2']);
+    assert.deepEqual(ids(selection.more), ['m1', 'm2']);
 
-    const collapsed = visibleOrder(selection, {
-      expanded: new Set(),
-      paywallEnabled: false,
-    });
-    assert.deepEqual(ids(collapsed), [
-      'c1',
-      'c2',
-      'c3',
-      'c4',
-      'c5',
-      'c6',
-      'c7',
-      'c8',
-      'worth',
-    ]);
+    const collapsed = ids(visibleOrder(selection, { expanded: false }));
+    assert.deepEqual(collapsed, ['c1', 'c2', 'worth']);
 
-    const expanded = visibleOrder(selection, {
-      expanded: new Set(['linear']),
-      paywallEnabled: false,
-    });
-    assert.deepEqual(ids(expanded), [
-      'c1',
-      'c2',
-      'c3',
-      'c4',
-      'c5',
-      'c6',
-      'c7',
-      'c8',
-      'c9',
-      'worth',
-    ]);
+    const expanded = ids(visibleOrder(selection, { expanded: true }));
+    assert.deepEqual(expanded, ['c1', 'c2', 'm1', 'm2', 'worth']);
 
     assert.equal(
-      nextInBriefing(selection, 'c5', {
-        expanded: new Set(),
-        paywallEnabled: false,
-      })?.id,
-      'c6'
-    );
-    assert.equal(
-      nextInBriefing(selection, 'c8', {
-        expanded: new Set(['linear']),
-        paywallEnabled: false,
-      })?.id,
-      'c9'
-    );
-    assert.equal(
-      nextInBriefing(selection, 'c9', {
-        expanded: new Set(['linear']),
-        paywallEnabled: false,
-      })?.id,
-      'worth'
-    );
-  });
-
-  it('keeps locked rest cards out of Next when the paywall flag is on', () => {
-    const locked = visibleOrder(selection, {
-      expanded: new Set(['linear']),
-      paywallEnabled: true,
-    });
-    assert.equal(ids(locked).includes('c9'), false);
-    assert.equal(
-      nextInBriefing(selection, 'c8', {
-        expanded: new Set(['linear']),
-        paywallEnabled: true,
-      })?.id,
+      nextInBriefing(selection, 'c2', { expanded: false })?.id,
       'worth'
     );
     assert.equal(
-      nextInBriefing(selection, 'missing', {
-        expanded: new Set(),
-        paywallEnabled: false,
-      }),
+      nextInBriefing(selection, 'c2', { expanded: true })?.id,
+      'm1'
+    );
+    assert.equal(
+      nextInBriefing(selection, 'm2', { expanded: true })?.id,
+      'worth'
+    );
+    assert.equal(
+      nextInBriefing(selection, 'missing', { expanded: false }),
       undefined
     );
     assert.equal(
-      nextInBriefing(selection, 'worth', {
-        expanded: new Set(['linear']),
-        paywallEnabled: false,
-      }),
+      nextInBriefing(selection, 'worth', { expanded: true }),
       undefined
     );
   });

@@ -1,43 +1,74 @@
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 
+import { Button } from '@/components/Button';
 import { Screen } from '@/components/Screen';
 import { SelectableRow } from '@/components/SelectableRow';
 import { usePrefs } from '@/context/PrefsProvider';
 import { spacing } from '@/constants/theme';
+import type { Role } from '@/data/types';
 import { confirmBriefingChange } from '@/lib/confirmBriefingChange';
-import { ROLE_OPTIONS } from '@/lib/prefs';
+import { briefingPrefsChanged, MAX_ROLES, ROLE_OPTIONS } from '@/lib/prefs';
 
 export default function EditRoleScreen() {
   const { prefs, setPrefs } = usePrefs();
+  const [draft, setDraft] = useState<Role[] | null>(null);
+  const chosen = draft ?? prefs.roles;
+
+  const save = () => {
+    if (sameRoles(chosen, prefs.roles)) {
+      router.back();
+      return;
+    }
+    const apply = () => {
+      setPrefs({ roles: chosen });
+      router.back();
+    };
+    if (briefingPrefsChanged(prefs, { ...prefs, roles: chosen })) {
+      confirmBriefingChange(apply);
+      return;
+    }
+    apply();
+  };
 
   return (
     <Screen
-      title="What's your role?"
-      subtitle="We'll filter AI tool updates so they match how you work."
+      title="What do you do?"
+      subtitle="Pick up to 2"
       edges={['left', 'right']}
+      footer={<Button label="Save" onPress={save} />}
     >
       <View style={styles.list}>
-        {ROLE_OPTIONS.map((option) => (
-          <SelectableRow
-            key={option.id}
-            title={option.label}
-            selected={prefs.role === option.id}
-            onPress={() => {
-              if (option.id === prefs.role) {
-                router.back();
-                return;
-              }
-              confirmBriefingChange(() => {
-                setPrefs({ role: option.id });
-                router.back();
-              });
-            }}
-          />
-        ))}
+        {ROLE_OPTIONS.map((option) => {
+          const selected = chosen.includes(option.id);
+          const disabled = !selected && chosen.length >= MAX_ROLES;
+          return (
+            <SelectableRow
+              key={option.id}
+              title={option.label}
+              selected={selected}
+              disabled={disabled}
+              onPress={() => setDraft(toggleRole(chosen, option.id))}
+            />
+          );
+        })}
       </View>
     </Screen>
   );
+}
+
+function toggleRole(current: Role[], id: Role): Role[] {
+  if (current.includes(id)) {
+    if (current.length === 1) return current;
+    return current.filter((role) => role !== id);
+  }
+  if (current.length >= MAX_ROLES) return current;
+  return [...current, id];
+}
+
+function sameRoles(a: Role[], b: Role[]): boolean {
+  return a.length === b.length && a.every((role, index) => role === b[index]);
 }
 
 const styles = StyleSheet.create({

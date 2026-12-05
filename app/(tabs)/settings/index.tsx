@@ -12,7 +12,7 @@ import {
   spacing,
   typography,
 } from '@/constants/theme';
-import { roleLabel } from '@/data/updates';
+import { rolesLabel } from '@/data/updates';
 import { activeTools, catchUpTimeLabel, toolNames } from '@/lib/prefs';
 
 export default function SettingsScreen() {
@@ -22,7 +22,7 @@ export default function SettingsScreen() {
     <Screen tabClearance>
       <View style={styles.topRow}>
         <View style={styles.namePill}>
-          <Text style={styles.nameText}>Alex · {roleLabel(prefs.role)}</Text>
+          <Text style={styles.nameText}>Alex · {rolesLabel(prefs.roles)}</Text>
         </View>
         <MoreMenu />
       </View>
@@ -48,8 +48,8 @@ export default function SettingsScreen() {
 
       <View style={styles.prefs}>
         <PrefRow
-          label="Role"
-          value={roleLabel(prefs.role)}
+          label="What you do"
+          value={rolesLabel(prefs.roles)}
           onPress={() => router.push('/settings/role')}
         />
         <PrefRow

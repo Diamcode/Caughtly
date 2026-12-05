@@ -18,7 +18,7 @@ type CompactCardProps = {
 type FullCardProps = {
   compact?: false;
   update: Update;
-  role: Role;
+  roles: Role[];
   onPress: () => void;
 };
 
@@ -41,10 +41,10 @@ export function BriefingCard(props: BriefingCardProps) {
     return <CompactBriefingCard {...props} />;
   }
 
-  const { update, role, onPress } = props;
+  const { update, roles, onPress } = props;
   const timeAgo = formatTimeAgo(update.publishedAt, update.publishedHour);
   const isBig = update.impact === 'Big';
-  const forYou = forYouLine(update, role);
+  const forYou = forYouLine(update, roles);
 
   const handlePress = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);

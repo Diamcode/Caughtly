@@ -179,7 +179,8 @@ function isStoredUpdate(value: unknown): value is Update {
     Array.isArray(row.roles) &&
     Array.isArray(row.tags) &&
     isRecord(row.relevance) &&
-    typeof row.sourceUrl === 'string'
+    typeof row.sourceUrl === 'string' &&
+    (row.importance == null || typeof row.importance === 'number')
   );
 }
 
