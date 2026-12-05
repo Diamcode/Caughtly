@@ -117,9 +117,24 @@ const rated = {
   summary: 'Talk to the agent.',
   body: 'Voice chat is available while an agent works.',
   impact: 'Useful',
-  for_you: { designer: null, engineer: 'Listen while it edits.', product: null, founder: null, other: null },
-  relevance: { designer: null, engineer: 88, product: null, founder: null, other: null },
+  for_you: {
+    designer: null,
+    engineer: 'Listen while it edits.',
+    product: null,
+    founder: null,
+    marketing: null,
+    other: null,
+  },
+  relevance: {
+    designer: null,
+    engineer: 88,
+    product: null,
+    founder: null,
+    marketing: null,
+    other: null,
+  },
   roles: ['engineer'],
+  importance: 72,
   changes: ['Voice chat is in the agents window.', 'Dictation is unchanged.'],
   steps: null,
   prompt: null,
@@ -219,6 +234,7 @@ Deno.test('a new item is rated once, and a spend limit stops the run', async () 
   assertEquals(db.updates.length, 1);
   assertEquals(db.updates[0].tool_id, 'cursor');
   assertEquals(db.updates[0].source_url, 'https://cursor.com/changelog/voice');
+  assertEquals(db.updates[0].importance, 72);
   assertEquals(calls, 2);
   const again = memoryDb();
   again.updates.push(db.updates[0]);

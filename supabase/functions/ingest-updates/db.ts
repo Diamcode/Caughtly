@@ -42,6 +42,7 @@ export type UpdateRow = {
   relevance: RatedUpdate['relevance'];
   roles: string[];
   tags: string[];
+  importance: number;
 };
 
 export type IngestDb = {
