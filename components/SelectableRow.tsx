@@ -9,6 +9,8 @@ type SelectableRowProps = {
   selected: boolean;
   locked?: boolean;
   disabled?: boolean;
+  /** Checkbox is the Settings → Tools indicator. Other screens keep the checkmark. */
+  indicator?: 'check' | 'checkbox';
   onPress: () => void;
 };
 
@@ -18,6 +20,7 @@ export function SelectableRow({
   selected,
   locked = false,
   disabled = false,
+  indicator = 'check',
   onPress,
 }: SelectableRowProps) {
   return (
@@ -45,6 +48,17 @@ export function SelectableRow({
           tintColor={colors.mutedForeground}
           weight="semibold"
         />
+      ) : indicator === 'checkbox' ? (
+        <View style={[styles.checkbox, selected && styles.checkboxOn]}>
+          {selected ? (
+            <SymbolView
+              name={{ ios: 'checkmark', android: 'check', web: 'check' }}
+              size={14}
+              tintColor={colors.accentForeground}
+              weight="bold"
+            />
+          ) : null}
+        </View>
       ) : selected ? (
         <SymbolView
           name={{ ios: 'checkmark', android: 'check', web: 'check' }}
@@ -89,5 +103,19 @@ const styles = StyleSheet.create({
   detail: {
     ...typography.caption,
     color: colors.mutedForeground,
+  },
+  checkbox: {
+    width: 22,
+    height: 22,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    borderColor: colors.mutedForeground,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.card,
+  },
+  checkboxOn: {
+    backgroundColor: colors.foreground,
+    borderColor: colors.foreground,
   },
 });

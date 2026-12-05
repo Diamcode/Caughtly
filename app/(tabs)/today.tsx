@@ -19,13 +19,13 @@ import { DayBriefing, MoreUpdates } from '@/components/DayBriefing';
 import { DateJumpMenu } from '@/components/DateJumpMenu';
 import { GlassChevronButton } from '@/components/GlassChevronButton';
 import { Capybara } from '@/components/Mascot/Capybara';
+import { OutlinedNumeral } from '@/components/OutlinedNumeral';
 import { usePrefs } from '@/context/PrefsProvider';
 import { useUpdates } from '@/context/UpdatesProvider';
 import {
   colors,
   fonts,
   spacing,
-  tabBarClearance,
   typography,
 } from '@/constants/theme';
 import type { Role, ToolId } from '@/data/types';
@@ -46,6 +46,7 @@ export default function TodayScreen() {
   const pages = useMemo(() => buildSwipePages(), []);
   const todayIndex = todayPageIndex();
   const listRef = useRef<FlatList<SwipePage>>(null);
+  const [pagerHeight, setPagerHeight] = useState(0);
   const [pageIndex, setPageIndex] = useState(todayIndex);
   const pageIndexRef = useRef(todayIndex);
   const arrowTargetRef = useRef<number | null>(null);
@@ -105,16 +106,17 @@ export default function TodayScreen() {
     applyIndex(landed, false);
   };
 
+  const pageStyle = [
+    styles.page,
+    { width },
+    pagerHeight > 0 ? { height: pagerHeight } : null,
+  ];
+
   const renderPage = ({ item }: { item: SwipePage }) => {
     if (item.kind === 'archive') {
       return (
-        <View style={[styles.page, { width }]}>
-          <View
-            style={[
-              styles.quietWrap,
-              { paddingBottom: tabBarClearance },
-            ]}
-          >
+        <View style={pageStyle}>
+          <View style={styles.quietWrap}>
             <View style={styles.mascotQuiet}>
               <Capybara mood="chill" size={160} />
             </View>
@@ -134,7 +136,7 @@ export default function TodayScreen() {
     }
 
     return (
-      <View style={[styles.page, { width }]}>
+      <View style={pageStyle}>
         <DayBody iso={item.iso} roles={prefs.roles} tools={activeTools(prefs)} />
       </View>
     );
@@ -208,6 +210,10 @@ export default function TodayScreen() {
           });
         }}
         style={styles.pager}
+        onLayout={(event) => {
+          const next = Math.round(event.nativeEvent.layout.height);
+          setPagerHeight((current) => (current === next ? current : next));
+        }}
       />
     </View>
   );
@@ -237,7 +243,7 @@ function DayBody({
 
   if (updates.length === 0 && status === 'loading') {
     return (
-      <View style={[styles.quietWrap, { paddingBottom: tabBarClearance }]}>
+      <View style={styles.quietWrap}>
         <Text style={styles.heroCentered}>Loading updates…</Text>
       </View>
     );
@@ -247,10 +253,11 @@ function DayBody({
     return (
       <ScrollView
         style={styles.fill}
-        contentContainerStyle={styles.fillGrow}
+        contentContainerStyle={styles.shortContent}
         refreshControl={refreshControl}
+        nestedScrollEnabled
       >
-        <View style={[styles.quietWrap, { paddingBottom: tabBarClearance }]}>
+        <View style={styles.quietWrap}>
           <Text style={styles.heroCentered}>Couldn&apos;t load updates</Text>
           <Text style={styles.quietSub}>
             {error ?? 'Check your connection and try again.'}
@@ -269,10 +276,11 @@ function DayBody({
     return (
       <ScrollView
         style={styles.fill}
-        contentContainerStyle={styles.fillGrow}
+        contentContainerStyle={styles.shortContent}
         refreshControl={refreshControl}
+        nestedScrollEnabled
       >
-        <View style={[styles.quietWrap, { paddingBottom: tabBarClearance }]}>
+        <View style={styles.quietWrap}>
           <View style={styles.mascotQuiet}>
             <Capybara mood="chill" size={200} />
           </View>
@@ -296,23 +304,30 @@ function DayBody({
     );
   }
 
+  const mainCount = selection.main.length;
+
   return (
     <ScrollView
       style={styles.fill}
-      contentContainerStyle={{
-        paddingBottom: tabBarClearance,
-        paddingHorizontal: spacing.lg,
-      }}
+      contentContainerStyle={styles.dayContent}
       refreshControl={refreshControl}
+      nestedScrollEnabled
       showsVerticalScrollIndicator={false}
     >
       <View style={styles.mascotBlock}>
         <View style={styles.mascotWorking}>
           <Capybara mood="working" size={120} />
         </View>
-        <Text style={styles.heroCentered}>
-          {heroLine(roles, selection.main.length)}
-        </Text>
+        {mainCount > 0 ? (
+          <View style={styles.heroCount}>
+            <OutlinedNumeral value={String(mainCount)} />
+            <Text style={styles.heroCentered}>
+              {mainCount === 1 ? 'thing changed for you' : 'things changed for you'}
+            </Text>
+          </View>
+        ) : (
+          <Text style={styles.heroCentered}>{heroLine(roles, 0)}</Text>
+        )}
       </View>
 
       <DayBriefing iso={iso} roles={roles} selection={selection} variant="today" />
@@ -352,8 +367,13 @@ const styles = StyleSheet.create({
   fill: {
     flex: 1,
   },
-  fillGrow: {
+  shortContent: {
     flexGrow: 1,
+    paddingBottom: spacing.xl,
+  },
+  dayContent: {
+    paddingBottom: spacing.xl,
+    paddingHorizontal: spacing.lg,
   },
   page: {
     flex: 1,
@@ -385,6 +405,13 @@ const styles = StyleSheet.create({
     marginTop: spacing.md,
     marginBottom: spacing.lg,
     gap: spacing.md,
+    overflow: 'visible',
+  },
+  heroCount: {
+    alignItems: 'center',
+    marginTop: -44,
+    gap: spacing.sm,
+    overflow: 'visible',
   },
   mascotWorking: {
     alignItems: 'center',
@@ -404,7 +431,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   quietWrap: {
-    flex: 1,
+    flexGrow: 1,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: spacing.lg,

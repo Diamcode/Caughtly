@@ -81,7 +81,6 @@ export default function CalendarScreen() {
 
   return (
     <Screen
-      tabClearance
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
