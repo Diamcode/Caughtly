@@ -47,6 +47,33 @@ function cleanString(value: unknown, max: number): string | null {
   return text;
 }
 
+/** Trim, then cut over-long text on a sentence boundary instead of rejecting it. */
+function clipText(value: unknown, max: number): string | null {
+  if (typeof value !== 'string') return null;
+  const text = value.trim();
+  if (!text) return null;
+  if (text.length <= max) return text;
+
+  const minKeep = max < 80 ? Math.ceil(max / 2) : 40;
+  const slice = text.slice(0, max);
+  let end = -1;
+  for (let i = slice.length - 1; i >= minKeep - 1; i--) {
+    const ch = slice[i];
+    if (ch === '.' || ch === '!' || ch === '?') {
+      end = i;
+      break;
+    }
+  }
+  if (end >= 0) {
+    const sentence = slice.slice(0, end + 1).trim();
+    if (sentence) return sentence;
+  }
+
+  const word = slice.replace(/\s+\S*$/, '').trim();
+  if (word) return word;
+  return slice;
+}
+
 export function validateAiOutput(input: unknown): Verdict {
   const raw = asRecord(input);
   if (!raw) return { ok: false, reason: 'not_object' };
@@ -56,9 +83,10 @@ export function validateAiOutput(input: unknown): Verdict {
     return { ok: true, action: 'skip', reason };
   }
 
-  const title = cleanString(raw.title, 120);
-  const summary = cleanString(raw.summary, 180);
-  const body = cleanString(raw.body, 800);
+  const title = clipText(raw.title, 120);
+  const summary = clipText(raw.summary, 180);
+  let body = clipText(raw.body, 800);
+  if (!body && summary) body = summary;
   if (!title || !summary || !body) return { ok: false, reason: 'text' };
   if (typeof raw.impact !== 'string' || !isImpact(raw.impact)) {
     return { ok: false, reason: 'impact' };
@@ -99,15 +127,16 @@ export function validateAiOutput(input: unknown): Verdict {
     return { ok: true, action: 'skip', reason: 'below relevance threshold' };
   }
 
-  if (!Array.isArray(raw.changes) || raw.changes.length < 2 || raw.changes.length > 4) {
-    return { ok: false, reason: 'changes' };
-  }
+  if (!Array.isArray(raw.changes)) return { ok: false, reason: 'changes' };
   const changes: string[] = [];
   for (const change of raw.changes) {
-    const text = cleanString(change, 160);
-    if (!text) return { ok: false, reason: 'changes' };
+    if (typeof change !== 'string') return { ok: false, reason: 'changes' };
+    const text = clipText(change, 160);
+    if (!text) continue;
     changes.push(text);
+    if (changes.length === 4) break;
   }
+  if (changes.length < 1) return { ok: false, reason: 'changes' };
 
   let steps: string[] | null = null;
   if (raw.steps != null) {

@@ -19,6 +19,10 @@ Deno.test('the chat request pins the model and keeps feed text out of the system
   assertEquals(schema.properties.relevance.required.includes('marketing'), true);
   assertEquals(schema.properties.roles.items.enum.includes('marketing'), true);
   assertEquals(schema.properties.importance, { type: 'integer', minimum: 0, maximum: 100 });
+  assertEquals(SYSTEM_PROMPT.includes('changes is 1 to 4 short sentences about what changed.'), true);
+  assertEquals(SYSTEM_PROMPT.includes('2 to 4'), false);
+  assertEquals(SYSTEM_PROMPT.includes('title is at most 120 characters, summary at most 180, and body at most 800.'), true);
+  assertEquals(SYSTEM_PROMPT.includes('A short note may set body equal to the summary.'), true);
   assertEquals(SYSTEM_PROMPT.includes('marketing is for people who write, campaign, and publish content.'), true);
   assertEquals(SYSTEM_PROMPT.includes('Do not copy a role\'s relevance into importance.'), true);
   assertEquals('tools' in request, false);
