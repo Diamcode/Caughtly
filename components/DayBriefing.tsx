@@ -6,20 +6,18 @@ import { UpdateCard } from '@/components/UpdateCard';
 import { colors, spacing, typography } from '@/constants/theme';
 import { useBriefingUi } from '@/context/BriefingUiProvider';
 import type { Role, Update } from '@/data/types';
-import { PAYWALL_ENABLED, type DaySelection, type ToolMore } from '@/lib/briefing';
+import type { DaySelection } from '@/lib/briefing';
 
 type Variant = 'today' | 'calendar';
 
 type DayBriefingProps = {
   iso: string;
-  role: Role;
+  roles: Role[];
   selection: DaySelection;
   variant: Variant;
 };
 
-export function DayBriefing({ iso, role, selection, variant }: DayBriefingProps) {
-  const { isExpanded, toggleExpanded } = useBriefingUi();
-
+export function DayBriefing({ iso, roles, selection, variant }: DayBriefingProps) {
   const open = (id: string) => {
     router.push({ pathname: '/update/[id]', params: { id } });
   };
@@ -33,8 +31,7 @@ export function DayBriefing({ iso, role, selection, variant }: DayBriefingProps)
               key={update.id}
               update={update}
               variant={variant}
-              role={role}
-              full
+              roles={roles}
               onOpen={open}
             />
           ))}
@@ -42,20 +39,13 @@ export function DayBriefing({ iso, role, selection, variant }: DayBriefingProps)
       ) : null}
 
       {selection.more.length > 0 ? (
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>More from your tools</Text>
-          {selection.more.map((group) => (
-            <ToolMoreGroup
-              key={group.toolId}
-              group={group}
-              role={role}
-              variant={variant}
-              expanded={isExpanded(iso, group.toolId)}
-              onToggle={() => toggleExpanded(iso, group.toolId)}
-              onOpen={open}
-            />
-          ))}
-        </View>
+        <MoreUpdates
+          iso={iso}
+          roles={roles}
+          updates={selection.more}
+          variant={variant}
+          quiet={false}
+        />
       ) : null}
 
       {selection.worthKnowing ? (
@@ -64,8 +54,7 @@ export function DayBriefing({ iso, role, selection, variant }: DayBriefingProps)
           <Card
             update={selection.worthKnowing}
             variant={variant}
-            role={role}
-            full
+            roles={roles}
             onOpen={open}
           />
         </View>
@@ -74,151 +63,78 @@ export function DayBriefing({ iso, role, selection, variant }: DayBriefingProps)
   );
 }
 
-function ToolMoreGroup({
-  group,
-  role,
+export function MoreUpdates({
+  iso,
+  roles,
+  updates,
   variant,
-  expanded,
-  onToggle,
-  onOpen,
+  quiet,
 }: {
-  group: ToolMore;
-  role: Role;
+  iso: string;
+  roles: Role[];
+  updates: Update[];
   variant: Variant;
-  expanded: boolean;
-  onToggle: () => void;
-  onOpen: (id: string) => void;
+  quiet: boolean;
 }) {
-  const hidden = group.rest.length;
-  const showRest = expanded && !PAYWALL_ENABLED;
+  const { isExpanded, toggleExpanded } = useBriefingUi();
+  const expanded = isExpanded(iso);
+  const label = moreLabel(updates.length, quiet);
 
   return (
-    <View style={styles.group}>
-      <Text style={styles.toolLabel}>{group.toolName}</Text>
-      <View style={styles.compactStack}>
-        {group.preview.map((update) => (
-          <Card
-            key={update.id}
-            update={update}
-            variant={variant}
-            role={role}
-            full={variant === 'calendar'}
-            onOpen={onOpen}
-          />
-        ))}
-        {showRest
-          ? group.rest.map((update) => (
-              <Card
-                key={update.id}
-                update={update}
-                variant={variant}
-                role={role}
-                full={variant === 'calendar'}
-                onOpen={onOpen}
-              />
-            ))
-          : null}
-      </View>
-      {hidden > 0 && PAYWALL_ENABLED ? (
-        <View style={styles.locked}>
-          <View
-            pointerEvents="none"
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-            style={styles.faded}
-          >
-            {group.rest.map((update) => (
-              <Card
-                key={update.id}
-                update={update}
-                variant={variant}
-                role={role}
-                full={variant === 'calendar'}
-                onOpen={onOpen}
-                locked
-              />
-            ))}
-          </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={unlockLabel(hidden, group.toolName)}
-            onPress={() => router.push('/more-paywall')}
-            style={({ pressed }) => [styles.showAll, pressed && styles.pressed]}
-          >
-            <Text style={styles.showAllText}>
-              {unlockLabel(hidden, group.toolName)}
-            </Text>
-          </Pressable>
+    <View style={styles.section}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded }}
+        accessibilityLabel={expanded ? `Hide ${label}` : `Show ${label}`}
+        onPress={() => toggleExpanded(iso)}
+        style={({ pressed }) => [styles.showAll, pressed && styles.pressed]}
+      >
+        <Text style={styles.showAllText}>{label}</Text>
+      </Pressable>
+      {expanded ? (
+        <View style={styles.mainStack}>
+          {updates.map((update) => (
+            <Card
+              key={update.id}
+              update={update}
+              variant={variant}
+              roles={roles}
+              onOpen={(id) => router.push({ pathname: '/update/[id]', params: { id } })}
+            />
+          ))}
         </View>
-      ) : null}
-      {hidden > 0 && !PAYWALL_ENABLED ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={
-            expanded
-              ? `Show fewer ${group.toolName} updates`
-              : `Show all ${group.toolName} updates`
-          }
-          onPress={onToggle}
-          style={({ pressed }) => [styles.showAll, pressed && styles.pressed]}
-        >
-          <Text style={styles.showAllText}>
-            {expanded ? 'Show less' : 'Show all'}
-          </Text>
-        </Pressable>
       ) : null}
     </View>
   );
 }
 
+function moreLabel(count: number, quiet: boolean): string {
+  if (quiet) {
+    return count === 1
+      ? '1 other update from your tools'
+      : `${count} other updates from your tools`;
+  }
+  return count === 1 ? '1 more from your tools' : `${count} more from your tools`;
+}
+
 function Card({
   update,
   variant,
-  role,
-  full,
-  locked = false,
+  roles,
   onOpen,
 }: {
   update: Update;
   variant: Variant;
-  role: Role;
-  full: boolean;
-  locked?: boolean;
+  roles: Role[];
   onOpen: (id: string) => void;
 }) {
-  const open = locked ? undefined : () => onOpen(update.id);
+  const open = () => onOpen(update.id);
 
   if (variant === 'calendar') {
-    return (
-      <View pointerEvents={locked ? 'none' : 'auto'}>
-        <UpdateCard update={update} onPress={open ?? (() => {})} />
-      </View>
-    );
+    return <UpdateCard update={update} onPress={open} />;
   }
 
-  if (full) {
-    return (
-      <BriefingCard
-        update={update}
-        role={role}
-        onPress={open ?? (() => {})}
-      />
-    );
-  }
-
-  return (
-    <BriefingCard
-      compact
-      stretch
-      update={update}
-      onPress={open}
-    />
-  );
-}
-
-function unlockLabel(count: number, toolName: string): string {
-  const noun = count === 1 ? 'update' : 'updates';
-  return `Unlock ${count} more ${toolName} ${noun}`;
+  return <BriefingCard update={update} roles={roles} onPress={open} />;
 }
 
 const styles = StyleSheet.create({
@@ -227,23 +143,14 @@ const styles = StyleSheet.create({
   },
   section: {
     gap: spacing.md,
-  },
-  group: {
-    gap: spacing.sm,
+    alignSelf: 'stretch',
   },
   mainStack: {
     gap: spacing.md,
   },
-  compactStack: {
-    gap: spacing.sm,
-  },
   sectionTitle: {
     ...typography.heading,
     color: colors.foreground,
-  },
-  toolLabel: {
-    ...typography.label,
-    color: colors.mutedForeground,
   },
   showAll: {
     alignSelf: 'flex-start',
@@ -255,12 +162,5 @@ const styles = StyleSheet.create({
   },
   pressed: {
     opacity: 0.7,
-  },
-  locked: {
-    gap: spacing.sm,
-  },
-  faded: {
-    opacity: 0.4,
-    gap: spacing.sm,
   },
 });

@@ -15,7 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 
 import { Button } from '@/components/Button';
-import { DayBriefing } from '@/components/DayBriefing';
+import { DayBriefing, MoreUpdates } from '@/components/DayBriefing';
 import { DateJumpMenu } from '@/components/DateJumpMenu';
 import { GlassChevronButton } from '@/components/GlassChevronButton';
 import { Capybara } from '@/components/Mascot/Capybara';
@@ -30,7 +30,7 @@ import {
 } from '@/constants/theme';
 import type { Role, ToolId } from '@/data/types';
 import { roleLabel } from '@/data/updates';
-import { dayHasCards, selectDay } from '@/lib/briefing';
+import { selectDay } from '@/lib/briefing';
 import {
   buildSwipePages,
   todayIso,
@@ -135,7 +135,7 @@ export default function TodayScreen() {
 
     return (
       <View style={[styles.page, { width }]}>
-        <DayBody iso={item.iso} role={prefs.role} tools={activeTools(prefs)} />
+        <DayBody iso={item.iso} roles={prefs.roles} tools={activeTools(prefs)} />
       </View>
     );
   };
@@ -215,17 +215,17 @@ export default function TodayScreen() {
 
 function DayBody({
   iso,
-  role,
+  roles,
   tools,
 }: {
   iso: string;
-  role: Role;
+  roles: Role[];
   tools: ToolId[];
 }) {
   const { updates, status, error, refreshing, retry, refresh } = useUpdates();
   const selection = useMemo(
-    () => selectDay(updates, iso, { role, pickedTools: tools }),
-    [iso, role, tools, updates]
+    () => selectDay(updates, iso, { roles, pickedTools: tools }),
+    [iso, roles, tools, updates]
   );
   const refreshControl = (
     <RefreshControl
@@ -263,7 +263,8 @@ function DayBody({
     );
   }
 
-  if (!dayHasCards(selection)) {
+  const quiet = selection.main.length === 0 && selection.worthKnowing == null;
+  if (quiet) {
     const isToday = iso === todayIso();
     return (
       <ScrollView
@@ -281,6 +282,15 @@ function DayBody({
           <Text style={styles.quietSub}>
             {isToday ? 'Go touch grass' : 'Try another day, or pick one in Calendar.'}
           </Text>
+          {selection.more.length > 0 ? (
+            <MoreUpdates
+              iso={iso}
+              roles={roles}
+              updates={selection.more}
+              variant="today"
+              quiet
+            />
+          ) : null}
         </View>
       </ScrollView>
     );
@@ -301,22 +311,34 @@ function DayBody({
           <Capybara mood="working" size={120} />
         </View>
         <Text style={styles.heroCentered}>
-          {heroLine(role, selection.main.length)}
+          {heroLine(roles, selection.main.length)}
         </Text>
       </View>
 
-      <DayBriefing iso={iso} role={role} selection={selection} variant="today" />
+      <DayBriefing iso={iso} roles={roles} selection={selection} variant="today" />
     </ScrollView>
   );
 }
 
-function heroLine(role: Role, mainCount: number): string {
+function heroLine(roles: Role[], mainCount: number): string {
   if (mainCount === 0) {
-    if (role === 'other') return 'Nothing in your top briefing.';
-    return `Nothing aimed at ${roleLabel(role).toLowerCase()}s in your tools.`;
+    if (roles.length === 1 && roles[0] === 'other') return 'Nothing in your top briefing.';
+    if (roles.length === 1) {
+      return `Nothing aimed at ${aimedAt(roles[0])} in your tools.`;
+    }
+    return 'Nothing aimed at you in your tools.';
   }
   if (mainCount === 1) return '1 thing changed for you';
   return `${mainCount} things changed for you`;
+}
+
+function aimedAt(role: Role): string {
+  if (role === 'designer') return 'designers';
+  if (role === 'engineer') return 'engineers';
+  if (role === 'founder') return 'founders';
+  if (role === 'marketing') return 'marketing and content';
+  if (role === 'product') return 'product';
+  return roleLabel(role).toLowerCase();
 }
 
 const styles = StyleSheet.create({

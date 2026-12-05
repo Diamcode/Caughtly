@@ -2,7 +2,8 @@ import { TOOL_CATALOG } from '@/constants/tools';
 import type { Role, ToolId } from '@/data/types';
 
 export type Prefs = {
-  role: Role;
+  /** One or two roles. Order is the for-you tie-break. */
+  roles: Role[];
   tools: ToolId[];
   /** The single free-plan tool. Ignored when `isPro` is true. */
   trackedTool: ToolId | null;
@@ -11,8 +12,10 @@ export type Prefs = {
   notifications: boolean;
 };
 
+export const MAX_ROLES = 2;
+
 export const DEFAULT_PREFS: Prefs = {
-  role: 'designer',
+  roles: ['designer'],
   tools: ['figma', 'chatgpt', 'midjourney'],
   trackedTool: 'figma',
   isPro: false,
@@ -27,6 +30,7 @@ export const ROLE_OPTIONS: { id: Role; label: string }[] = [
   { id: 'engineer', label: 'Engineer' },
   { id: 'product', label: 'Product' },
   { id: 'founder', label: 'Founder' },
+  { id: 'marketing', label: 'Marketing & content' },
   { id: 'other', label: 'Other' },
 ];
 
@@ -59,14 +63,43 @@ export function activeTools(prefs: Prefs): ToolId[] {
   return prefs.tools.slice(0, 1);
 }
 
-/** True when role or the tracked-tool set would change the briefing. */
+/** True when the role set or the tracked-tool set would change the briefing. */
 export function briefingPrefsChanged(before: Prefs, after: Prefs): boolean {
-  if (before.role !== after.role) return true;
+  if (!sameRoleSet(before.roles, after.roles)) return true;
   const previous = activeTools(before);
   const next = activeTools(after);
   if (previous.length !== next.length) return true;
   const seen = new Set(previous);
   return next.some((id) => !seen.has(id));
+}
+
+export function isRole(value: string): value is Role {
+  return ROLE_OPTIONS.some((option) => option.id === value);
+}
+
+/**
+ * Reads the current prefs shape and the legacy single `role` field.
+ * A `roles` array wins over a leftover `role`, including when it is empty.
+ * Unknown ids are dropped. At most two are kept. An empty result is the default.
+ */
+export function normalizePrefs(raw: unknown): Prefs {
+  const record = isRecord(raw) ? raw : {};
+  const patch: Record<string, unknown> = { ...record };
+  delete patch.role;
+  delete patch.roles;
+  return {
+    ...mergePrefs(DEFAULT_PREFS, patch as Partial<Prefs>),
+    roles: rolesFromRecord(record),
+  };
+}
+
+/** True when saved JSON still has the legacy role field or an unnormalized list. */
+export function prefsStorageNeedsRewrite(raw: unknown, next: Prefs): boolean {
+  if (!isRecord(raw)) return false;
+  if ('role' in raw) return true;
+  if (!Array.isArray(raw.roles)) return true;
+  if (raw.roles.length !== next.roles.length) return true;
+  return raw.roles.some((role, index) => role !== next.roles[index]);
 }
 
 export function mergePrefs(current: Prefs, patch: Partial<Prefs>): Prefs {
@@ -97,6 +130,36 @@ export function dateFromCatchUpTime(value: string) {
   const date = new Date();
   date.setHours(hours, minutes, 0, 0);
   return date;
+}
+
+function sameRoleSet(a: Role[], b: Role[]): boolean {
+  if (a.length !== b.length) return false;
+  const seen = new Set(a);
+  return b.every((role) => seen.has(role));
+}
+
+function rolesFromRecord(record: Record<string, unknown>): Role[] {
+  if (Array.isArray(record.roles)) {
+    const cleaned = cleanRoleList(record.roles);
+    return cleaned.length > 0 ? cleaned : [...DEFAULT_PREFS.roles];
+  }
+  if (typeof record.role === 'string' && isRole(record.role)) return [record.role];
+  return [...DEFAULT_PREFS.roles];
+}
+
+function cleanRoleList(value: unknown): Role[] {
+  if (!Array.isArray(value)) return [];
+  const out: Role[] = [];
+  for (const item of value) {
+    if (typeof item !== 'string' || !isRole(item) || out.includes(item)) continue;
+    out.push(item);
+    if (out.length === MAX_ROLES) break;
+  }
+  return out;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
 }
 
 export function catchUpTimeLabel(value: string) {

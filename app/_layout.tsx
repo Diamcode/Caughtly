@@ -68,10 +68,6 @@ export default function RootLayout() {
               name="paywall"
               options={{ title: '', presentation: 'modal', headerShown: false }}
             />
-            <Stack.Screen
-              name="more-paywall"
-              options={{ title: 'More updates', presentation: 'modal' }}
-            />
           </Stack>
           </GestureHandlerRootView>
         </BriefingUiProvider>

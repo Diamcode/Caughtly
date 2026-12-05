@@ -14,7 +14,7 @@ export default function SettingsStack() {
       }}
     >
       <Stack.Screen name="index" options={{ headerShown: false }} />
-      <Stack.Screen name="role" options={{ title: 'Role' }} />
+      <Stack.Screen name="role" options={{ title: 'What you do' }} />
       <Stack.Screen name="tools" options={{ title: 'Tools' }} />
       <Stack.Screen name="catch-up" options={{ title: 'Catch-up time' }} />
       <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />

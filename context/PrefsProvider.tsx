@@ -12,7 +12,9 @@ import {
 import {
   DEFAULT_PREFS,
   mergePrefs,
+  normalizePrefs,
   PREFS_STORAGE_KEY,
+  prefsStorageNeedsRewrite,
   type Prefs,
 } from '@/lib/prefs';
 
@@ -31,8 +33,8 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
     AsyncStorage.getItem(PREFS_STORAGE_KEY).then((raw) => {
       if (cancelled || !raw) return;
       try {
-        const parsed = JSON.parse(raw) as Partial<Prefs>;
-        const next = mergePrefs(DEFAULT_PREFS, parsed);
+        const parsed: unknown = JSON.parse(raw);
+        const next = normalizePrefs(parsed);
         if (
           !next.isPro &&
           (next.trackedTool == null || !next.tools.includes(next.trackedTool))
@@ -40,6 +42,9 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
           next.trackedTool = next.tools[0] ?? null;
         }
         setPrefsState(next);
+        if (prefsStorageNeedsRewrite(parsed, next)) {
+          void AsyncStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(next));
+        }
       } catch {
         // Keep defaults if storage is corrupt.
       }

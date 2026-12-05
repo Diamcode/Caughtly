@@ -19,7 +19,6 @@ import {
 import {
   forYouLine,
   nextInBriefing,
-  PAYWALL_ENABLED,
   selectDay,
 } from '@/lib/briefing';
 import { activeTools } from '@/lib/prefs';
@@ -27,9 +26,9 @@ import { activeTools } from '@/lib/prefs';
 export default function UpdateDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { prefs } = usePrefs();
-  const { expandedSet } = useBriefingUi();
+  const { isExpanded } = useBriefingUi();
   const { updates, status, error, retry } = useUpdates();
-  const role = prefs.role;
+  const roles = prefs.roles;
   const updateId = typeof id === 'string' ? id : '';
   const update = getUpdateById(updates, updateId);
   const pickedTools = useMemo(() => activeTools(prefs), [prefs]);
@@ -61,16 +60,15 @@ export default function UpdateDetailScreen() {
     );
   }
 
-  const forYou = forYouLine(update, role);
+  const forYou = forYouLine(update, roles);
   const timeAgo = formatTimeAgo(update.publishedAt, update.publishedHour);
   const { ink } = getToolColor(update.toolId);
   const selection = selectDay(updates, update.publishedAt, {
-    role,
+    roles,
     pickedTools,
   });
   const next = nextInBriefing(selection, update.id, {
-    expanded: expandedSet(update.publishedAt),
-    paywallEnabled: PAYWALL_ENABLED,
+    expanded: isExpanded(update.publishedAt),
   });
 
   const copyPrompt = async () => {

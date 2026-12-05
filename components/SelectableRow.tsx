@@ -8,6 +8,7 @@ type SelectableRowProps = {
   detail?: string;
   selected: boolean;
   locked?: boolean;
+  disabled?: boolean;
   onPress: () => void;
 };
 
@@ -16,18 +17,21 @@ export function SelectableRow({
   detail,
   selected,
   locked = false,
+  disabled = false,
   onPress,
 }: SelectableRowProps) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ selected: selected && !locked }}
+      accessibilityState={{ selected: selected && !locked, disabled: disabled || locked }}
       accessibilityHint={locked ? 'Locked on the free plan. Opens paywall.' : undefined}
+      disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [
         styles.row,
         selected && !locked && styles.rowSelected,
-        pressed && styles.pressed,
+        disabled && styles.rowDisabled,
+        pressed && !disabled && styles.pressed,
       ]}
     >
       <View style={styles.copy}>
@@ -67,6 +71,9 @@ const styles = StyleSheet.create({
   rowSelected: {
     backgroundColor: colors.lavender,
     borderColor: colors.accentSoft,
+  },
+  rowDisabled: {
+    opacity: 0.4,
   },
   pressed: {
     opacity: 0.85,

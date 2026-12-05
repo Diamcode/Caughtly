@@ -4,30 +4,33 @@ import { router } from 'expo-router';
 
 import { Button } from '@/components/Button';
 import { Screen } from '@/components/Screen';
-import { ROLE_TOOL_DEFAULTS } from '@/constants/tools';
+import { defaultToolsForRoles } from '@/constants/tools';
 import { colors, radius, spacing, typography } from '@/constants/theme';
 import { usePrefs } from '@/context/PrefsProvider';
 import type { Role } from '@/data/types';
-import { ROLE_OPTIONS } from '@/lib/prefs';
+import { MAX_ROLES, ROLE_OPTIONS } from '@/lib/prefs';
 
 export default function RoleScreen() {
   const { setPrefs } = usePrefs();
-  const [selected, setSelected] = useState<Role | null>(null);
+  const [selected, setSelected] = useState<Role[]>([]);
 
-  const continueEnabled = selected != null;
+  const continueEnabled = selected.length > 0;
 
   return (
     <Screen
-      title="What's your role?"
-      subtitle="We'll filter AI tool updates so they match how you work."
+      title="What do you do?"
+      subtitle="Pick up to 2"
       edges={['left', 'right']}
       footer={
         <Button
           label="Continue"
           disabled={!continueEnabled}
           onPress={() => {
-            if (!selected) return;
-            setPrefs({ role: selected, tools: ROLE_TOOL_DEFAULTS[selected] });
+            if (selected.length === 0) return;
+            setPrefs({
+              roles: selected,
+              tools: defaultToolsForRoles(selected),
+            });
             router.push('/onboarding/tools');
           }}
         />
@@ -35,17 +38,29 @@ export default function RoleScreen() {
     >
       <View style={styles.list}>
         {ROLE_OPTIONS.map((role) => {
-          const isSelected = selected === role.id;
+          const isSelected = selected.includes(role.id);
+          const disabled = !isSelected && selected.length >= MAX_ROLES;
           return (
             <Pressable
               key={role.id}
               accessibilityRole="button"
-              accessibilityState={{ selected: isSelected }}
-              onPress={() => setSelected(role.id)}
+              accessibilityState={{ selected: isSelected, disabled }}
+              disabled={disabled}
+              onPress={() => {
+                setSelected((current) => {
+                  if (current.includes(role.id)) {
+                    if (current.length === 1) return current;
+                    return current.filter((id) => id !== role.id);
+                  }
+                  if (current.length >= MAX_ROLES) return current;
+                  return [...current, role.id];
+                });
+              }}
               style={({ pressed }) => [
                 styles.chip,
                 isSelected && styles.chipSelected,
-                pressed && styles.pressed,
+                disabled && styles.chipDisabled,
+                pressed && !disabled && styles.pressed,
               ]}
             >
               <Text style={[styles.chipText, isSelected && styles.chipTextSelected]}>
@@ -76,6 +91,9 @@ const styles = StyleSheet.create({
   chipSelected: {
     backgroundColor: colors.foreground,
     borderColor: colors.foreground,
+  },
+  chipDisabled: {
+    opacity: 0.4,
   },
   chipText: {
     ...typography.body,

@@ -1,44 +1,27 @@
 import type { Impact, Role, ToolId, Update } from '../data/types';
 
-/** Main briefing length. Role-matched cards past this cap move into More. */
-export const BRIEFING_LIMIT = 5;
+/** Main briefing length for every plan. Overflow joins the collapsed line. */
+export const BRIEFING_CAP = 8;
 
-/** Free preview size for each tool inside More. */
-export const FREE_MORE_PER_TOOL = 3;
+export const RELEVANCE_MIN = 40;
 
-/**
- * When true, cards past FREE_MORE_PER_TOOL stay locked behind the
- * placeholder paywall. While false, Show all expands them in place.
- */
-export const PAYWALL_ENABLED = false;
-
-export const WORTH_KNOWING_MIN_RELEVANCE = 80;
-
-export type ToolMore = {
-  toolId: ToolId;
-  toolName: string;
-  /** First FREE_MORE_PER_TOOL cards, role overflow ahead of other cards. */
-  preview: Update[];
-  /** Remaining cards for this tool. */
-  rest: Update[];
-};
+export const WORTH_KNOWING_MIN = 80;
 
 export type DaySelection = {
   main: Update[];
-  more: ToolMore[];
+  /** Qualifying overflow, then every other picked-tool update that day. */
+  more: Update[];
   worthKnowing: Update | null;
 };
 
 export type VisibleOptions = {
-  expanded: ReadonlySet<ToolId>;
-  paywallEnabled: boolean;
+  expanded: boolean;
 };
 
 export type SelectDayInput = {
-  role: Role;
+  roles: Role[];
   pickedTools: ToolId[];
   limit?: number;
-  morePerTool?: number;
 };
 
 export function dayHasCards(selection: DaySelection): boolean {
@@ -49,79 +32,58 @@ export function dayHasCards(selection: DaySelection): boolean {
   );
 }
 
-/** Role line on a card. Falls back to the general summary. */
-export function forYouLine(update: Update, role: Role): string {
-  return update.forYou[role] ?? update.summary;
+/**
+ * Line from the higher-scoring selected role.
+ * A tie uses the earlier role in `roles`. A missing line uses the summary.
+ */
+export function forYouLine(update: Update, roles: Role[]): string {
+  const best = higherScoringRole(update, roles);
+  const line = best ? update.forYou[best]?.trim() : '';
+  return line ? line : update.summary;
 }
 
 /**
  * Cards for one day.
- * Picked tools decide membership. Role decides the main-list order and the
- * for-you line. With no picked tools, the list falls back to the role filter.
+ * Picked tools decide where we look. Selected roles decide which of those
+ * cards are in the briefing. With no picked tools, the day is empty.
  */
 export function selectDay(
   items: Update[],
   isoDate: string,
   input: SelectDayInput
 ): DaySelection {
-  const limit = input.limit ?? BRIEFING_LIMIT;
-  const morePerTool = input.morePerTool ?? FREE_MORE_PER_TOOL;
-  const day = items.filter((update) => update.publishedAt === isoDate);
+  const limit = input.limit ?? BRIEFING_CAP;
+  const roles = uniqueRoles(input.roles);
   const picked = uniqueTools(input.pickedTools);
+  const empty: DaySelection = { main: [], more: [], worthKnowing: null };
+  if (roles.length === 0 || picked.length === 0) return empty;
 
-  if (picked.length === 0) {
-    const pool =
-      input.role === 'other'
-        ? day
-        : day.filter((update) => matchesRoleFallback(update, input.role));
-    return {
-      main: sortUpdates(pool, input.role).slice(0, limit),
-      more: [],
-      worthKnowing: null,
-    };
-  }
-
+  const day = items.filter((update) => update.publishedAt === isoDate);
   const pickedSet = new Set(picked);
-  const fromPicked = day.filter((update) => pickedSet.has(update.toolId));
-
-  if (input.role === 'other') {
-    return {
-      main: sortUpdates(fromPicked, 'other').slice(0, limit),
-      more: [],
-      worthKnowing: null,
-    };
-  }
-
-  const roleMatched = sortUpdates(
-    fromPicked.filter((update) => update.roles.includes(input.role)),
-    input.role
-  );
-  const nonRole = fromPicked.filter((update) => !update.roles.includes(input.role));
-  const main = roleMatched.slice(0, limit);
-  const overflow = roleMatched.slice(limit);
+  const compare = comparer(roles);
+  const ordered = day
+    .filter((update) => pickedSet.has(update.toolId))
+    .sort(compare);
+  const qualifiers = ordered.filter((update) => qualifies(update, roles));
+  const rest = ordered.filter((update) => !qualifies(update, roles));
 
   return {
-    main,
-    more: buildMore(picked, overflow, nonRole, input.role, morePerTool),
+    main: qualifiers.slice(0, limit),
+    more: [...qualifiers.slice(limit), ...rest],
     worthKnowing: pickWorthKnowing(
       day.filter((update) => !pickedSet.has(update.toolId)),
-      input.role
+      roles
     ),
   };
 }
 
-/** Order the user can move through: main, visible More, then worth knowing. */
+/** Order the user can move through: main, expanded more, then worth knowing. */
 export function visibleOrder(
   selection: DaySelection,
   opts: VisibleOptions
 ): Update[] {
   const ordered: Update[] = [...selection.main];
-  for (const group of selection.more) {
-    ordered.push(...group.preview);
-    if (opts.expanded.has(group.toolId) && !opts.paywallEnabled) {
-      ordered.push(...group.rest);
-    }
-  }
+  if (opts.expanded) ordered.push(...selection.more);
   if (selection.worthKnowing) ordered.push(selection.worthKnowing);
   return ordered;
 }
@@ -137,74 +99,66 @@ export function nextInBriefing(
   return ordered[index + 1];
 }
 
-function buildMore(
-  picked: ToolId[],
-  overflow: Update[],
-  nonRole: Update[],
-  role: Role,
-  morePerTool: number
-): ToolMore[] {
-  const groups: ToolMore[] = [];
-  for (const toolId of picked) {
-    const lead = overflow.filter((update) => update.toolId === toolId);
-    const tail = sortUpdates(
-      nonRole.filter((update) => update.toolId === toolId),
-      role
-    );
-    const cards = [...lead, ...tail];
-    if (cards.length === 0) continue;
-    groups.push({
-      toolId,
-      toolName: cards[0].toolName,
-      preview: cards.slice(0, morePerTool),
-      rest: cards.slice(morePerTool),
-    });
-  }
-  return groups;
-}
-
-function pickWorthKnowing(candidates: Update[], role: Role): Update | null {
-  const qualified = candidates.filter(
-    (update) =>
-      update.impact === 'Big' &&
-      (update.relevance[role] ?? 0) >= WORTH_KNOWING_MIN_RELEVANCE
-  );
+function pickWorthKnowing(candidates: Update[], roles: Role[]): Update | null {
+  const otherOnly = soleOther(roles);
+  const qualified = candidates.filter((update) => {
+    if (update.impact !== 'Big') return false;
+    if (otherOnly) return (update.importance ?? -1) >= WORTH_KNOWING_MIN;
+    return effectiveScore(update, roles) >= WORTH_KNOWING_MIN;
+  });
   if (qualified.length === 0) return null;
-  return sortUpdates(qualified, role)[0];
+  return [...qualified].sort(comparer(roles))[0];
 }
 
-function matchesRoleFallback(update: Update, role: Role): boolean {
-  return update.roles.includes(role) || Boolean(update.forYou[role]);
+function qualifies(update: Update, roles: Role[]): boolean {
+  return roles.some(
+    (role) =>
+      update.roles.includes(role) && (update.relevance[role] ?? 0) >= RELEVANCE_MIN
+  );
 }
 
-function uniqueTools(ids: ToolId[]): ToolId[] {
-  const seen = new Set<ToolId>();
-  const unique: ToolId[] = [];
-  for (const id of ids) {
-    if (seen.has(id)) continue;
-    seen.add(id);
-    unique.push(id);
+function effectiveScore(update: Update, roles: Role[]): number {
+  let best = 0;
+  for (const role of roles) {
+    const score = update.relevance[role] ?? 0;
+    if (score > best) best = score;
   }
-  return unique;
+  return best;
 }
 
-function sortUpdates(items: Update[], role: Role): Update[] {
-  return [...items].sort(role === 'other' ? compareByDate : compareRanked(role));
+function higherScoringRole(update: Update, roles: Role[]): Role | null {
+  let best: Role | null = null;
+  let bestScore = -1;
+  for (const role of roles) {
+    const score = update.relevance[role] ?? 0;
+    if (score > bestScore) {
+      best = role;
+      bestScore = score;
+    }
+  }
+  return best;
 }
 
-function compareRanked(role: Role) {
+function soleOther(roles: Role[]): boolean {
+  return roles.length === 1 && roles[0] === 'other';
+}
+
+function comparer(roles: Role[]) {
+  return soleOther(roles) ? compareOther : compareRanked(roles);
+}
+
+function compareRanked(roles: Role[]) {
   return (a: Update, b: Update) =>
     impactRank(b.impact) - impactRank(a.impact) ||
-    (b.relevance[role] ?? 0) - (a.relevance[role] ?? 0) ||
-    compareIsoDesc(a.publishedAt, b.publishedAt) ||
+    effectiveScore(b, roles) - effectiveScore(a, roles) ||
     b.publishedHour - a.publishedHour ||
     compareId(a.id, b.id);
 }
 
-function compareByDate(a: Update, b: Update): number {
+function compareOther(a: Update, b: Update): number {
   return (
     impactRank(b.impact) - impactRank(a.impact) ||
-    compareIsoDesc(a.publishedAt, b.publishedAt) ||
+    (b.importance ?? 0) - (a.importance ?? 0) ||
     b.publishedHour - a.publishedHour ||
     compareId(a.id, b.id)
   );
@@ -216,12 +170,29 @@ function impactRank(impact: Impact): number {
   return 1;
 }
 
-function compareIsoDesc(a: string, b: string): number {
-  if (a === b) return 0;
-  return a < b ? 1 : -1;
-}
-
 function compareId(a: string, b: string): number {
   if (a === b) return 0;
   return a < b ? -1 : 1;
+}
+
+function uniqueRoles(ids: Role[]): Role[] {
+  const seen = new Set<Role>();
+  const unique: Role[] = [];
+  for (const id of ids) {
+    if (seen.has(id)) continue;
+    seen.add(id);
+    unique.push(id);
+  }
+  return unique;
+}
+
+function uniqueTools(ids: ToolId[]): ToolId[] {
+  const seen = new Set<ToolId>();
+  const unique: ToolId[] = [];
+  for (const id of ids) {
+    if (seen.has(id)) continue;
+    seen.add(id);
+    unique.push(id);
+  }
+  return unique;
 }
