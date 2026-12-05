@@ -1,11 +1,11 @@
 export const MODEL = 'gpt-6-luna';
 export const MAX_COMPLETION_TOKENS = 600;
 export const MAX_PER_SOURCE = 3;
-/** One first-pass slot for each ingest source. The daily cap stays 20. */
+/** One first-pass slot for each ingest source. The daily cap is 40. */
 export const MAX_PER_RUN = 8;
 /** GitHub's changelog feed is ten posts per page. Stop after this many pages. */
 export const MAX_FEED_PAGES = 4;
-export const MAX_PER_DAY = 20;
+export const MAX_PER_DAY = 40;
 export const MAX_SOURCE_CHARS = 6000;
 export const MAX_STORED_BODY = 20000;
 export const RUN_DEADLINE_MS = 75_000;

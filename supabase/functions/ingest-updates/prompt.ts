@@ -17,7 +17,7 @@ export const SYSTEM_PROMPT = [
   'When skip is false, include a role only when its relevance is at least 40.',
   'marketing is for people who write, campaign, and publish content.',
   'importance is an integer from 0 to 100 for how much this matters to anyone who uses the tool. It is independent of every role score. Do not copy a role\'s relevance into importance. 80 or more is a major change.',
-  'changes is 2 to 4 short sentences about what changed. for_you is one short line for that role, or null.',
+  'changes is 1 to 4 short sentences about what changed. title is at most 120 characters, summary at most 180, and body at most 800. A short note may set body equal to the summary. for_you is one short line for that role, or null.',
   'impact is Big, Useful, or Minor. relevance is an integer from 0 to 100, or null.',
 ].join(' ');
 

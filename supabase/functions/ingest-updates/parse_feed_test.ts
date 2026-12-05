@@ -54,6 +54,35 @@ Deno.test('keeps Copilot-labeled items and ignores a github.blog guid', async ()
   );
 });
 
+const CURSOR_RSS = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+  <channel>
+    <title>Cursor Changelog</title>
+    <link>https://cursor.com/changelog</link>
+    <item>
+      <title>Voice Chat with Agents</title>
+      <link>https://cursor.com/changelog/voice-chat</link>
+      <guid isPermaLink="true">https://cursor.com/changelog/voice-chat</guid>
+      <pubDate>Fri, 06 Nov 2026 00:00:00 GMT</pubDate>
+      <description>Talk with your agents in a realtime voice call.</description>
+      <content:encoded><![CDATA[<p>You can now talk with your agents.</p>]]></content:encoded>
+    </item>
+  </channel>
+</rss>`;
+
+Deno.test('a Cursor item dated 6 Nov 2026 is outside the 5 Dec window and inside 7 Nov', () => {
+  const stale = parseFeedPage(CURSOR_RSS, 'cursor', new Date('2026-12-05T12:00:00Z'));
+  assertEquals(stale.inWindow, 0);
+  assertEquals(stale.items, []);
+
+  const fresh = parseFeedPage(CURSOR_RSS, 'cursor', new Date('2026-11-07T12:00:00Z'));
+  assertEquals(fresh.inWindow, 1);
+  assertEquals(fresh.items.length, 1);
+  assertEquals(fresh.items[0].title, 'Voice Chat with Agents');
+  assertEquals(fresh.items[0].link, 'https://cursor.com/changelog/voice-chat');
+  assertEquals(fresh.items[0].body, 'You can now talk with your agents.');
+});
+
 Deno.test('grok items stay distinct when the fragment is kept', async () => {
   const xml = await Deno.readTextFile(new URL('./fixtures/grok.rss', import.meta.url));
   const now = new Date('2026-12-05T12:00:00Z');

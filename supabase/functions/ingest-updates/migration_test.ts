@@ -43,7 +43,7 @@ async function applyMigrations(db: PGlite): Promise<void> {
   }
 }
 
-Deno.test('migrations apply, anon cannot call ingest functions, and the daily cap is 20', async () => {
+Deno.test('migrations apply, anon cannot call ingest functions, and the daily cap is 40', async () => {
   const db = new PGlite();
   try {
     await applyMigrations(db);
@@ -75,15 +75,15 @@ Deno.test('migrations apply, anon cannot call ingest functions, and the daily ca
     await db.exec('set role service_role');
     const counts: Array<number | null> = [];
     try {
-      for (let i = 0; i < 21; i++) {
+      for (let i = 0; i < 41; i++) {
         const row = await db.query<{ n: number | null }>('select public.ingest_reserve_ai_call() as n');
         counts.push(row.rows[0].n);
       }
     } finally {
       await db.exec('reset role');
     }
-    assertEquals(counts.slice(0, 20), Array.from({ length: 20 }, (_, i) => i + 1));
-    assertEquals(counts[20], null);
+    assertEquals(counts.slice(0, 40), Array.from({ length: 40 }, (_, i) => i + 1));
+    assertEquals(counts[40], null);
   } finally {
     await db.close();
   }
