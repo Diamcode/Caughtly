@@ -14,8 +14,11 @@ import { AppState } from 'react-native';
 import { fetchUpdates } from '@/data/updates';
 import type { Impact, ToolId, Update } from '@/data/types';
 
+/**
+ * Catalog cache. Independent of role and tracked tools — a prefs change
+ * re-filters in memory and must not clear this store.
+ */
 const STORAGE_KEY = 'caughtly.updates.v1';
-const TTL_MS = 5 * 60 * 1000;
 
 type Status = 'loading' | 'ready' | 'error';
 
@@ -28,7 +31,9 @@ type UpdatesContextValue = {
   updates: Update[];
   status: Status;
   error: string | null;
+  refreshing: boolean;
   retry: () => void;
+  refresh: () => void;
 };
 
 const UpdatesContext = createContext<UpdatesContextValue | null>(null);
@@ -37,57 +42,68 @@ export function UpdatesProvider({ children }: { children: ReactNode }) {
   const [updates, setUpdates] = useState<Update[]>([]);
   const [status, setStatus] = useState<Status>('loading');
   const [error, setError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
   const memoryRef = useRef<CachePayload | null>(null);
   const generation = useRef(0);
+  const inflight = useRef<Promise<void> | null>(null);
 
-  const load = useCallback(async (force: boolean) => {
-    const gen = ++generation.current;
+  const load = useCallback(() => {
+    if (inflight.current) return inflight.current;
 
-    let cached = memoryRef.current;
-    if (!cached) {
-      const stored = await readStored();
-      if (gen !== generation.current) return;
-      if (stored) {
-        cached = stored;
-        memoryRef.current = stored;
-        setUpdates(stored.updates);
-        setStatus('ready');
-        setError(null);
+    const run = (async () => {
+      const gen = ++generation.current;
+
+      if (!memoryRef.current) {
+        const stored = await readStored();
+        if (gen !== generation.current) return;
+        if (stored) {
+          memoryRef.current = stored;
+          setUpdates(stored.updates);
+          setStatus('ready');
+          setError(null);
+        }
       }
-    }
 
-    const fresh = cached != null && Date.now() - cached.fetchedAt < TTL_MS;
-    if (!force && fresh) return;
-
-    if (!cached) {
-      setStatus('loading');
-      setError(null);
-    }
-
-    try {
-      const next = await fetchUpdates();
-      if (gen !== generation.current) return;
-      const payload: CachePayload = { updates: next, fetchedAt: Date.now() };
-      memoryRef.current = payload;
-      setUpdates(next);
-      setStatus('ready');
-      setError(null);
-      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
-    } catch (err) {
-      if (gen !== generation.current) return;
       if (memoryRef.current) {
-        setUpdates(memoryRef.current.updates);
+        setRefreshing(true);
+      } else {
+        setStatus('loading');
+        setError(null);
+      }
+
+      try {
+        const next = await fetchUpdates();
+        if (gen !== generation.current) return;
+        const payload: CachePayload = { updates: next, fetchedAt: Date.now() };
+        memoryRef.current = payload;
+        setUpdates(next);
         setStatus('ready');
         setError(null);
-        return;
+        await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+      } catch (err) {
+        if (gen !== generation.current) return;
+        if (memoryRef.current) {
+          setUpdates(memoryRef.current.updates);
+          setStatus('ready');
+          setError(null);
+          return;
+        }
+        setStatus('error');
+        setError(err instanceof Error ? err.message : 'Could not load updates.');
+      } finally {
+        if (gen === generation.current) setRefreshing(false);
       }
-      setStatus('error');
-      setError(err instanceof Error ? err.message : 'Could not load updates.');
-    }
+    })();
+
+    inflight.current = run;
+    void run.finally(() => {
+      if (inflight.current === run) inflight.current = null;
+    });
+    return run;
   }, []);
 
   useEffect(() => {
-    void load(false);
+    void load();
   }, [load]);
 
   useEffect(() => {
@@ -100,19 +116,19 @@ export function UpdatesProvider({ children }: { children: ReactNode }) {
         /inactive|background/.test(previous) &&
         next === 'active'
       ) {
-        void load(false);
+        void load();
       }
     });
     return () => subscription.remove();
   }, [load]);
 
-  const retry = useCallback(() => {
-    void load(true);
+  const refresh = useCallback(() => {
+    void load();
   }, [load]);
 
   const value = useMemo(
-    () => ({ updates, status, error, retry }),
-    [updates, status, error, retry]
+    () => ({ updates, status, error, refreshing, retry: refresh, refresh }),
+    [updates, status, error, refreshing, refresh]
   );
 
   return (

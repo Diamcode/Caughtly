@@ -89,41 +89,6 @@ export function getUpdatesGroupedByDate(
     .map(([date, grouped]) => ({ date, items: grouped }));
 }
 
-/** Role-filtered briefing for a day. Big → Useful → Minor, then relevance. Max 5. */
-export function getBriefingForDay(
-  items: Update[],
-  isoDate: string,
-  role: Role,
-  limit = 5
-): Update[] {
-  return items
-    .filter((update) => {
-      if (update.publishedAt !== isoDate) return false;
-      if (role === 'other') return true;
-      return update.roles.includes(role) || Boolean(update.forYou[role]);
-    })
-    .sort(
-      (a, b) =>
-        impactRank(b.impact) - impactRank(a.impact) ||
-        (b.relevance[role] ?? 0) - (a.relevance[role] ?? 0)
-    )
-    .slice(0, limit);
-}
-
-/** Next item in the same day's briefing after this update (same role order). */
-export function getNextInBriefing(
-  items: Update[],
-  updateId: string,
-  role: Role
-): Update | undefined {
-  const current = getUpdateById(items, updateId);
-  if (!current) return undefined;
-  const dayList = getBriefingForDay(items, current.publishedAt, role, 5);
-  const index = dayList.findIndex((update) => update.id === updateId);
-  if (index < 0 || index >= dayList.length - 1) return undefined;
-  return dayList[index + 1];
-}
-
 export function formatTimeAgo(
   publishedAt: string,
   publishedHour: number,
@@ -267,10 +232,4 @@ function asRoleNumbers(value: unknown): Partial<Record<Role, number>> {
     }
   }
   return out;
-}
-
-function impactRank(impact: Impact): number {
-  if (impact === 'Big') return 3;
-  if (impact === 'Useful') return 2;
-  return 1;
 }

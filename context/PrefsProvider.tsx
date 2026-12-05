@@ -11,6 +11,7 @@ import {
 
 import {
   DEFAULT_PREFS,
+  mergePrefs,
   PREFS_STORAGE_KEY,
   type Prefs,
 } from '@/lib/prefs';
@@ -31,7 +32,7 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
       if (cancelled || !raw) return;
       try {
         const parsed = JSON.parse(raw) as Partial<Prefs>;
-        const next = { ...DEFAULT_PREFS, ...parsed };
+        const next = mergePrefs(DEFAULT_PREFS, parsed);
         if (
           !next.isPro &&
           (next.trackedTool == null || !next.tools.includes(next.trackedTool))
@@ -50,7 +51,7 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
 
   const setPrefs = useCallback((patch: Partial<Prefs>) => {
     setPrefsState((current) => {
-      const next = { ...current, ...patch };
+      const next = mergePrefs(current, patch);
       void AsyncStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(next));
       return next;
     });

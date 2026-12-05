@@ -3,7 +3,14 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { PaywallView } from '@/components/PaywallView';
 import { usePrefs } from '@/context/PrefsProvider';
 import type { ToolId } from '@/data/types';
-import { isToolId, mergeTools } from '@/lib/prefs';
+import { confirmBriefingChange } from '@/lib/confirmBriefingChange';
+import {
+  briefingPrefsChanged,
+  isToolId,
+  mergePrefs,
+  mergeTools,
+  type Prefs,
+} from '@/lib/prefs';
 
 export default function SettingsPaywallScreen() {
   const { prefs, setPrefs } = usePrefs();
@@ -12,22 +19,32 @@ export default function SettingsPaywallScreen() {
     typeof pendingTool === 'string' && isToolId(pendingTool) ? pendingTool : null;
   const selectedTools = mergeTools(prefs.tools, pending);
 
+  const commit = (patch: Partial<Prefs>) => {
+    const save = () => {
+      setPrefs(patch);
+      router.back();
+    };
+    if (briefingPrefsChanged(prefs, mergePrefs(prefs, patch))) {
+      confirmBriefingChange(save);
+      return;
+    }
+    save();
+  };
+
   const finishTrial = () => {
-    setPrefs({
+    commit({
       isPro: true,
       tools: selectedTools,
       trackedTool: prefs.trackedTool ?? selectedTools[0] ?? null,
     });
-    router.back();
   };
 
   const finishFree = (trackedTool: ToolId) => {
-    setPrefs({
+    commit({
       isPro: false,
       tools: selectedTools,
       trackedTool,
     });
-    router.back();
   };
 
   return (

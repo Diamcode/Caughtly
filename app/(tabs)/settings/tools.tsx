@@ -7,7 +7,14 @@ import { TOOL_CATALOG } from '@/constants/tools';
 import { usePrefs } from '@/context/PrefsProvider';
 import type { ToolId } from '@/data/types';
 import { spacing } from '@/constants/theme';
-import { activeTools, isToolLocked } from '@/lib/prefs';
+import { confirmBriefingChange } from '@/lib/confirmBriefingChange';
+import {
+  activeTools,
+  briefingPrefsChanged,
+  isToolLocked,
+  mergePrefs,
+  type Prefs,
+} from '@/lib/prefs';
 
 export default function EditToolsScreen() {
   const { prefs, setPrefs } = usePrefs();
@@ -18,6 +25,15 @@ export default function EditToolsScreen() {
       pathname: '/paywall',
       params: pendingTool ? { pendingTool } : {},
     });
+  };
+
+  const saveBriefingPatch = (patch: Partial<Prefs>) => {
+    const next = mergePrefs(prefs, patch);
+    if (!briefingPrefsChanged(prefs, next)) {
+      setPrefs(patch);
+      return;
+    }
+    confirmBriefingChange(() => setPrefs(patch));
   };
 
   const toggle = (id: ToolId) => {
@@ -32,7 +48,7 @@ export default function EditToolsScreen() {
       const tools = prefs.tools.filter((tool) => tool !== id);
       const stillTracked =
         prefs.trackedTool != null && tools.includes(prefs.trackedTool);
-      setPrefs({
+      saveBriefingPatch({
         tools,
         trackedTool: stillTracked ? prefs.trackedTool : (tools[0] ?? null),
       });
@@ -40,7 +56,7 @@ export default function EditToolsScreen() {
     }
 
     if (prefs.isPro || tracked.length === 0) {
-      setPrefs({
+      saveBriefingPatch({
         tools: [...prefs.tools, id],
         trackedTool: prefs.isPro ? prefs.trackedTool : id,
       });

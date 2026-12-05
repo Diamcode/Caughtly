@@ -3,6 +3,7 @@ import {
   FlatList,
   NativeScrollEvent,
   NativeSyntheticEvent,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -13,8 +14,8 @@ import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 
-import { BriefingCard } from '@/components/BriefingListRow';
 import { Button } from '@/components/Button';
+import { DayBriefing } from '@/components/DayBriefing';
 import { DateJumpMenu } from '@/components/DateJumpMenu';
 import { GlassChevronButton } from '@/components/GlassChevronButton';
 import { Capybara } from '@/components/Mascot/Capybara';
@@ -28,7 +29,8 @@ import {
   typography,
 } from '@/constants/theme';
 import type { Role, ToolId } from '@/data/types';
-import { getBriefingForDay } from '@/data/updates';
+import { roleLabel } from '@/data/updates';
+import { dayHasCards, selectDay } from '@/lib/briefing';
 import {
   buildSwipePages,
   todayIso,
@@ -220,13 +222,18 @@ function DayBody({
   role: Role;
   tools: ToolId[];
 }) {
-  const { updates, status, error, retry } = useUpdates();
-  const briefing = useMemo(() => {
-    const forRole = getBriefingForDay(updates, iso, role, 5);
-    if (tools.length === 0) return forRole;
-    const forTools = forRole.filter((update) => tools.includes(update.toolId));
-    return forTools.length > 0 ? forTools : forRole;
-  }, [iso, role, tools, updates]);
+  const { updates, status, error, refreshing, retry, refresh } = useUpdates();
+  const selection = useMemo(
+    () => selectDay(updates, iso, { role, pickedTools: tools }),
+    [iso, role, tools, updates]
+  );
+  const refreshControl = (
+    <RefreshControl
+      refreshing={refreshing}
+      onRefresh={refresh}
+      tintColor={colors.foreground}
+    />
+  );
 
   if (updates.length === 0 && status === 'loading') {
     return (
@@ -238,72 +245,78 @@ function DayBody({
 
   if (updates.length === 0 && status === 'error') {
     return (
-      <View style={[styles.quietWrap, { paddingBottom: tabBarClearance }]}>
-        <Text style={styles.heroCentered}>Couldn&apos;t load updates</Text>
-        <Text style={styles.quietSub}>
-          {error ?? 'Check your connection and try again.'}
-        </Text>
-        <View style={styles.archiveCta}>
-          <Button label="Try again" onPress={retry} />
+      <ScrollView
+        style={styles.fill}
+        contentContainerStyle={styles.fillGrow}
+        refreshControl={refreshControl}
+      >
+        <View style={[styles.quietWrap, { paddingBottom: tabBarClearance }]}>
+          <Text style={styles.heroCentered}>Couldn&apos;t load updates</Text>
+          <Text style={styles.quietSub}>
+            {error ?? 'Check your connection and try again.'}
+          </Text>
+          <View style={styles.archiveCta}>
+            <Button label="Try again" onPress={retry} />
+          </View>
         </View>
-      </View>
+      </ScrollView>
     );
   }
-  const quiet = briefing.length === 0;
-  const isToday = iso === todayIso();
-  const summary =
-    briefing.length === 1
-      ? '1 thing changed for you'
-      : `${briefing.length} things changed for you`;
 
-  if (quiet) {
+  if (!dayHasCards(selection)) {
+    const isToday = iso === todayIso();
     return (
-      <View style={[styles.quietWrap, { paddingBottom: tabBarClearance }]}>
-        <View style={styles.mascotQuiet}>
-          <Capybara mood="chill" size={200} />
+      <ScrollView
+        style={styles.fill}
+        contentContainerStyle={styles.fillGrow}
+        refreshControl={refreshControl}
+      >
+        <View style={[styles.quietWrap, { paddingBottom: tabBarClearance }]}>
+          <View style={styles.mascotQuiet}>
+            <Capybara mood="chill" size={200} />
+          </View>
+          <Text style={styles.heroCentered}>
+            {isToday ? 'Nothing new today.' : 'Nothing new this day.'}
+          </Text>
+          <Text style={styles.quietSub}>
+            {isToday ? 'Go touch grass' : 'Try another day, or pick one in Calendar.'}
+          </Text>
         </View>
-        <Text style={styles.heroCentered}>
-          {isToday ? 'Nothing new today.' : 'Nothing new this day.'}
-        </Text>
-        <Text style={styles.quietSub}>
-          {isToday ? 'Go touch grass' : 'Try another day, or pick one in Calendar.'}
-        </Text>
-      </View>
+      </ScrollView>
     );
   }
 
   return (
     <ScrollView
+      style={styles.fill}
       contentContainerStyle={{
         paddingBottom: tabBarClearance,
         paddingHorizontal: spacing.lg,
       }}
+      refreshControl={refreshControl}
       showsVerticalScrollIndicator={false}
     >
       <View style={styles.mascotBlock}>
         <View style={styles.mascotWorking}>
           <Capybara mood="working" size={120} />
         </View>
-        <Text style={styles.heroCentered}>{summary}</Text>
+        <Text style={styles.heroCentered}>
+          {heroLine(role, selection.main.length)}
+        </Text>
       </View>
 
-      <View style={styles.list}>
-        {briefing.map((update) => (
-          <BriefingCard
-            key={update.id}
-            update={update}
-            role={role}
-            onPress={() =>
-              router.push({
-                pathname: '/update/[id]',
-                params: { id: update.id, role },
-              })
-            }
-          />
-        ))}
-      </View>
+      <DayBriefing iso={iso} role={role} selection={selection} variant="today" />
     </ScrollView>
   );
+}
+
+function heroLine(role: Role, mainCount: number): string {
+  if (mainCount === 0) {
+    if (role === 'other') return 'Nothing in your top briefing.';
+    return `Nothing aimed at ${roleLabel(role).toLowerCase()}s in your tools.`;
+  }
+  if (mainCount === 1) return '1 thing changed for you';
+  return `${mainCount} things changed for you`;
 }
 
 const styles = StyleSheet.create({
@@ -313,6 +326,12 @@ const styles = StyleSheet.create({
   },
   pager: {
     flex: 1,
+  },
+  fill: {
+    flex: 1,
+  },
+  fillGrow: {
+    flexGrow: 1,
   },
   page: {
     flex: 1,
@@ -377,8 +396,5 @@ const styles = StyleSheet.create({
   archiveCta: {
     marginTop: spacing.lg,
     alignSelf: 'stretch',
-  },
-  list: {
-    gap: spacing.md,
   },
 });

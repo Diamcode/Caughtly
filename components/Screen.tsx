@@ -1,5 +1,12 @@
-import { ReactNode } from 'react';
-import { ScrollView, StyleSheet, Text, View, ViewStyle } from 'react-native';
+import { ReactElement, ReactNode } from 'react';
+import {
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  ViewStyle,
+  type RefreshControlProps,
+} from 'react-native';
 import { SafeAreaView, type Edge, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors, spacing, tabScreenBottomPad, typography } from '@/constants/theme';
@@ -14,6 +21,7 @@ type ScreenProps = {
   /** Extra bottom space so content clears the tab bar */
   tabClearance?: boolean;
   edges?: Edge[];
+  refreshControl?: ReactElement<RefreshControlProps>;
 };
 
 /** Soft full-screen shell with optional title + footer CTA area. */
@@ -26,6 +34,7 @@ export function Screen({
   footer,
   tabClearance = false,
   edges = ['top', 'left', 'right'],
+  refreshControl,
 }: ScreenProps) {
   const content = (
     <>
@@ -51,6 +60,7 @@ export function Screen({
           ]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
+          refreshControl={refreshControl}
         >
           {content}
         </ScrollView>

@@ -1,11 +1,10 @@
 import { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { router } from 'expo-router';
+import { Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/Button';
+import { DayBriefing } from '@/components/DayBriefing';
 import { GlassChevronButton } from '@/components/GlassChevronButton';
 import { Screen } from '@/components/Screen';
-import { UpdateCard } from '@/components/UpdateCard';
 import {
   colors,
   radius,
@@ -16,6 +15,7 @@ import {
 import { usePrefs } from '@/context/PrefsProvider';
 import { useUpdates } from '@/context/UpdatesProvider';
 import { firstUpdateIso } from '@/data/updates';
+import { dayHasCards, selectDay } from '@/lib/briefing';
 import {
   canAdvanceMonth,
   canRetreatMonth,
@@ -38,7 +38,7 @@ export default function CalendarScreen() {
   const { prefs } = usePrefs();
 
   const today = todayIso();
-  const { updates, status, error, retry } = useUpdates();
+  const { updates, status, error, refreshing, retry, refresh } = useUpdates();
   const catalogLoading = updates.length === 0 && status === 'loading';
   const catalogError = updates.length === 0 && status === 'error';
   const followed = useMemo(
@@ -46,27 +46,30 @@ export default function CalendarScreen() {
     [prefs.isPro, prefs.tools, prefs.trackedTool]
   );
   const daysWithUpdates = useMemo(() => {
-    return new Set(
-      updates
-        .filter(
-          (u) =>
-            followed.includes(u.toolId) &&
-            (u.roles.includes(prefs.role) || Boolean(u.forYou[prefs.role]))
-        )
-        .map((u) => u.publishedAt)
-    );
+    const dates = new Set<string>();
+    const seen = new Set<string>();
+    for (const update of updates) {
+      if (seen.has(update.publishedAt)) continue;
+      seen.add(update.publishedAt);
+      const day = selectDay(updates, update.publishedAt, {
+        role: prefs.role,
+        pickedTools: followed,
+      });
+      if (dayHasCards(day)) dates.add(update.publishedAt);
+    }
+    return dates;
   }, [followed, prefs.role, updates]);
 
   const cells = useMemo(() => buildMonthCells(cursor), [cursor]);
 
-  const selectedUpdates = selectedIso
-    ? updates.filter(
-        (u) =>
-          u.publishedAt === selectedIso &&
-          followed.includes(u.toolId) &&
-          (u.roles.includes(prefs.role) || Boolean(u.forYou[prefs.role]))
-      )
-    : [];
+  const selection = useMemo(
+    () =>
+      selectDay(updates, selectedIso, {
+        role: prefs.role,
+        pickedTools: followed,
+      }),
+    [followed, prefs.role, selectedIso, updates]
+  );
 
   const monthLabel = cursor.toLocaleDateString('en-US', {
     month: 'long',
@@ -77,7 +80,16 @@ export default function CalendarScreen() {
   const canGoBack = canRetreatMonth(cursor, earliestIso);
 
   return (
-    <Screen tabClearance>
+    <Screen
+      tabClearance
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={refresh}
+          tintColor={colors.foreground}
+        />
+      }
+    >
       <Text style={styles.hero}>Calendar</Text>
       <Text style={styles.sub}>
         Look back anytime. Today is as far ahead as it goes.
@@ -186,7 +198,7 @@ export default function CalendarScreen() {
           <Text style={styles.daySectionTitle}>
             {formatLong(selectedIso)}
           </Text>
-          {selectedUpdates.length === 0 ? (
+          {!dayHasCards(selection) ? (
             <View style={styles.empty}>
               <Text style={styles.emptyTitle}>No updates this day</Text>
               <Text style={styles.emptyBody}>
@@ -194,13 +206,12 @@ export default function CalendarScreen() {
               </Text>
             </View>
           ) : (
-            selectedUpdates.map((update) => (
-              <UpdateCard
-                key={update.id}
-                update={update}
-                onPress={() => router.push(`/update/${update.id}`)}
-              />
-            ))
+            <DayBriefing
+              iso={selectedIso}
+              role={prefs.role}
+              selection={selection}
+              variant="calendar"
+            />
           )}
         </View>
       ) : (
