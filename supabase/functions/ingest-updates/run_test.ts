@@ -168,7 +168,7 @@ Deno.test('the run publishes a new feed item and does not rerate a known one', a
     },
   });
   assertEquals(report.ok, true);
-  assertEquals(fetches, 5);
+  assertEquals(fetches, 8);
   assertEquals(ai.calls.length, 0);
   assertEquals(db.updates.length, 0);
   assertEquals(db.runs.find((run) => run.itemsSeen === 1)?.itemsNew, 0);
@@ -202,11 +202,12 @@ Deno.test('a new item is rated once, and a spend limit stops the run', async () 
     '<p>Install an artifact as an app.</p>',
     '</article>',
   ].join('');
+  const slotZero = Date.parse('2026-12-01T00:30:00Z');
   const report = await runIngest({
     db,
     model: ai,
     openAiKey: 'test-key',
-    now: () => NOW,
+    now: () => slotZero,
     fetch(url) {
       if (url.includes('cursor.com')) return Promise.resolve(new Response(RSS, { status: 200 }));
       if (url.includes('claude.com/changelog')) return Promise.resolve(new Response(claude, { status: 200 }));
@@ -226,7 +227,7 @@ Deno.test('a new item is rated once, and a spend limit stops the run', async () 
     db: again,
     model: second,
     openAiKey: 'test-key',
-    now: () => NOW,
+    now: () => slotZero,
     fetch(url) {
       if (url.includes('cursor.com')) return Promise.resolve(new Response(RSS, { status: 200 }));
       return Promise.resolve(new Response('<rss><channel></channel></rss>', { status: 200 }));
@@ -468,6 +469,183 @@ Deno.test('a redirect and an oversized feed are errors and are not rated', async
   assertEquals(ai.calls.length, 0);
   assertEquals(db.runs.find((run) => run.error === 'redirect') != null, true);
   assertEquals(db.runs.find((run) => run.error === 'too_large') != null, true);
+});
+
+function rssItem(title: string, link: string, when: string, label: string): string {
+  return `<item>
+    <title>${title}</title>
+    <link>${link}</link>
+    <pubDate>${when}</pubDate>
+    <category domain="changelog-label"><![CDATA[${label}]]></category>
+    <description>${title} body.</description>
+  </item>`;
+}
+
+Deno.test('copilot pages keep the Copilot label and stop when a page leaves the window', async () => {
+  const db = memoryDb();
+  const ai = model(rated);
+  const fetched: string[] = [];
+  const page1 = `<rss><channel>${rssItem(
+    'Copilot one',
+    'https://blog.github.com/changelog/copilot-one/',
+    'Mon, 30 Nov 2026 12:00:00 GMT',
+    'Copilot',
+  )}${rssItem(
+    'Billing',
+    'https://blog.github.com/changelog/billing/',
+    'Mon, 30 Nov 2026 12:00:00 GMT',
+    'Account Management',
+  )}</channel></rss>`;
+  const page2 = `<rss><channel>${rssItem(
+    'Copilot two',
+    'https://blog.github.com/changelog/copilot-two/',
+    'Tue, 24 Nov 2026 12:00:00 GMT',
+    'Copilot',
+  )}</channel></rss>`;
+  const page3 = `<rss><channel>${rssItem(
+    'Old copilot',
+    'https://blog.github.com/changelog/old-copilot/',
+    'Sun, 01 Nov 2026 12:00:00 GMT',
+    'Copilot',
+  )}</channel></rss>`;
+  const report = await runIngest({
+    db,
+    model: ai,
+    openAiKey: 'test-key',
+    now: () => NOW,
+    fetch(url) {
+      if (!url.includes('blog.github.com/changelog/feed')) {
+        return Promise.resolve(new Response('<rss><channel></channel></rss>', { status: 200 }));
+      }
+      fetched.push(url);
+      if (url.includes('paged=3')) return Promise.resolve(new Response(page3, { status: 200 }));
+      if (url.includes('paged=2')) return Promise.resolve(new Response(page2, { status: 200 }));
+      if (url.includes('paged=')) return Promise.resolve(new Response('<rss><channel></channel></rss>', { status: 200 }));
+      return Promise.resolve(new Response(page1, { status: 200 }));
+    },
+  });
+  assertEquals(report.ok, true);
+  assertEquals(fetched.some((url) => url.includes('paged=2')), true);
+  assertEquals(fetched.some((url) => url.includes('paged=3')), true);
+  assertEquals(fetched.some((url) => url.includes('paged=4')), false);
+  const copilot = report.sources?.find((source) => source.source === 'github-copilot');
+  assertEquals(copilot?.error, null);
+  assertEquals(copilot?.seen, 2);
+  assertEquals(ai.calls.length, 2);
+  assertEquals(
+    db.updates.map((row) => row.source_url).sort(),
+    [
+      'https://blog.github.com/changelog/copilot-one',
+      'https://blog.github.com/changelog/copilot-two',
+    ],
+  );
+});
+
+Deno.test('a later changelog page redirect drops the source instead of rating page one', async () => {
+  const db = memoryDb();
+  const ai = model(rated);
+  const page1 = `<rss><channel>${rssItem(
+    'Copilot one',
+    'https://blog.github.com/changelog/copilot-one/',
+    'Mon, 30 Nov 2026 12:00:00 GMT',
+    'Copilot',
+  )}</channel></rss>`;
+  const report = await runIngest({
+    db,
+    model: ai,
+    openAiKey: 'test-key',
+    now: () => NOW,
+    fetch(url) {
+      if (!url.includes('blog.github.com/changelog/feed')) {
+        return Promise.resolve(new Response('<rss><channel></channel></rss>', { status: 200 }));
+      }
+      if (url.includes('paged=')) {
+        return Promise.resolve(new Response(null, { status: 302, headers: { location: 'https://evil.example/feed' } }));
+      }
+      return Promise.resolve(new Response(page1, { status: 200 }));
+    },
+  });
+  const copilot = report.sources?.find((source) => source.source === 'github-copilot');
+  assertEquals(copilot?.error, 'redirect');
+  assertEquals(copilot?.status, 'error');
+  assertEquals(ai.calls.length, 0);
+  assertEquals(db.updates.length, 0);
+});
+
+Deno.test('grok fragments stay distinct source urls', async () => {
+  const db = memoryDb();
+  const ai = model(rated);
+  const rss = `<?xml version="1.0"?><rss><channel>
+    <item>
+      <title>Routine dialog</title>
+      <link>https://grok.com/product/bot/changelog#v1.7.0</link>
+      <guid>https://grok.com/product/bot/changelog#v1.7.0</guid>
+      <pubDate>Thu, 03 Dec 2026 00:00:00 GMT</pubDate>
+      <description>Routines open in a dialog.</description>
+    </item>
+    <item>
+      <title>Apple Health</title>
+      <link>https://grok.com/product/bot/changelog#ios-v1.30.0</link>
+      <guid>https://grok.com/product/bot/changelog#ios-v1.30.0</guid>
+      <pubDate>Fri, 04 Dec 2026 00:00:00 GMT</pubDate>
+      <description>The Bot can read Health data.</description>
+    </item>
+  </channel></rss>`;
+  const report = await runIngest({
+    db,
+    model: ai,
+    openAiKey: 'test-key',
+    now: () => Date.parse('2026-12-05T15:00:00Z'),
+    fetch(url) {
+      if (url.includes('grok.com/product/bot/changelog/rss.xml')) {
+        return Promise.resolve(new Response(rss, { status: 200 }));
+      }
+      return Promise.resolve(new Response('<rss><channel></channel></rss>', { status: 200 }));
+    },
+  });
+  assertEquals(report.ok, true);
+  const grok = report.sources?.find((source) => source.source === 'grokbot');
+  assertEquals(grok?.seen, 2);
+  assertEquals(db.updates.length, 2);
+  assertEquals(
+    db.updates.map((row) => row.source_url).sort(),
+    [
+      'https://grok.com/product/bot/changelog#ios-v1.30.0',
+      'https://grok.com/product/bot/changelog#v1.7.0',
+    ],
+  );
+});
+
+Deno.test('the cron slot changes which source is rated first', async () => {
+  const feed = (link: string, title: string) => `<?xml version="1.0"?><rss><channel>
+    <item>
+      <title>${title}</title>
+      <link>${link}</link>
+      <pubDate>Mon, 30 Nov 2026 12:00:00 GMT</pubDate>
+      <description>${title} body.</description>
+    </item>
+  </channel></rss>`;
+  const run = async (now: number) => {
+    const db = memoryDb();
+    await runIngest({
+      db,
+      model: model(rated),
+      openAiKey: 'test-key',
+      now: () => now,
+      fetch(url) {
+        if (url.includes('figma.com')) {
+          return Promise.resolve(new Response(feed('https://www.figma.com/release-notes/grids', 'Grids'), { status: 200 }));
+        }
+        if (url.includes('cursor.com')) {
+          return Promise.resolve(new Response(feed('https://cursor.com/changelog/voice', 'Voice'), { status: 200 }));
+        }
+        return Promise.resolve(new Response('<rss><channel></channel></rss>', { status: 200 }));
+      },
+    });
+    return db.updates[0]?.tool_id;
+  };
+  assertEquals(await run(Date.parse('2026-12-01T00:30:00Z')), 'figma');
+  assertEquals(await run(Date.parse('2026-12-01T03:30:00Z')), 'cursor');
 });
 
 Deno.test('readLimitedBody rejects a stream over its cap', async () => {

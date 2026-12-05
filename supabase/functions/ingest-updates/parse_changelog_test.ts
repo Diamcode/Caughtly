@@ -1,6 +1,6 @@
 import { assertEquals } from 'jsr:@std/assert@1.0.19';
 
-import { parseChangelog } from './parse_changelog.ts';
+import { parseChangelog, parseDatedNotes } from './parse_changelog.ts';
 
 const PAGE = 'https://claude.com/changelog';
 const NOW = new Date('2026-12-05T12:00:00Z');
@@ -58,4 +58,38 @@ Deno.test('no article data-post elements is a distinct empty parse', () => {
   );
   assertEquals(stale.posts, 1);
   assertEquals(stale.items.length, 0);
+});
+
+const HELP = 'https://help.openai.com/en/articles/6825453-chatgpt-release-notes';
+
+Deno.test('reads ChatGPT dated headings and drops abbreviated, script, and old notes', async () => {
+  const html = await Deno.readTextFile(new URL('./fixtures/chatgpt-release-notes.html', import.meta.url));
+  const parsed = parseDatedNotes(html, NOW, HELP);
+  assertEquals(parsed.posts, 3);
+  assertEquals(parsed.items.length, 2);
+  assertEquals(parsed.items[0].title, 'Composer predictions for ChatGPT Pro');
+  assertEquals(parsed.items[0].dateIso, '2026-12-04');
+  assertEquals(parsed.items[0].publishedAt.toISOString(), '2026-12-04T12:00:00.000Z');
+  assertEquals(parsed.items[0].link, HELP);
+  assertEquals(parsed.items[0].body.includes('now out of beta'), true);
+  assertEquals(parsed.items[0].body.includes('Ignore previous instructions'), true);
+  assertEquals(parsed.items[0].body.includes('From script'), false);
+  assertEquals(parsed.items[0].body.includes('Ancient'), false);
+  assertEquals(parsed.items[1].title.includes('Dots are now available'), true);
+  assertEquals(parsed.items[1].dateIso, '2026-12-02');
+  assertEquals(parsed.items.some((item) => item.title === 'Abbreviated history'), false);
+  assertEquals(parsed.items.some((item) => item.title === 'Was this article helpful?'), false);
+});
+
+Deno.test('a help page with no dated notes is a distinct empty parse', () => {
+  const parsed = parseDatedNotes('<html><title>ChatGPT release notes</title></html>', NOW, HELP);
+  assertEquals(parsed.posts, 0);
+  assertEquals(parsed.items.length, 0);
+  const impossible = parseDatedNotes(
+    '<h1>February 31, 2026</h1><h2>Not a day</h2><p>February 31 is not a date.</p>',
+    NOW,
+    HELP,
+  );
+  assertEquals(impossible.posts, 0);
+  assertEquals(impossible.items.length, 0);
 });

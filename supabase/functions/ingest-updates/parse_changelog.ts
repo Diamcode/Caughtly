@@ -125,3 +125,80 @@ export function parseChangelog(html: string, now: Date, pageUrl: string): Change
   items.sort((a, b) => b.publishedAt.getTime() - a.publishedAt.getTime());
   return { posts, items };
 }
+
+const FULL_MONTHS: Record<string, number> = {
+  january: 0,
+  february: 1,
+  march: 2,
+  april: 3,
+  may: 4,
+  june: 5,
+  july: 6,
+  august: 7,
+  september: 8,
+  october: 9,
+  november: 10,
+  december: 11,
+};
+
+function parseFullDate(text: string): Date | null {
+  const match = text.match(/^([A-Za-z]+)\s+(\d{1,2}),\s+(\d{4})$/);
+  if (!match) return null;
+  const month = FULL_MONTHS[match[1].toLowerCase()];
+  if (month == null) return null;
+  const day = Number(match[2]);
+  const year = Number(match[3]);
+  const date = new Date(Date.UTC(year, month, day, 12, 0, 0));
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month || date.getUTCDate() !== day) {
+    return null;
+  }
+  return date;
+}
+
+/**
+ * ChatGPT's help-center notes: a long-month h1 (`December 4, 2026`), then h2
+ * titles and paragraphs. Abbreviated history (`Dec 12, 2024`) is not a date,
+ * so it closes the open day. Notes share the article URL. `posts` counts h2
+ * notes under a real date even when the window drops them.
+ */
+export function parseDatedNotes(html: string, now: Date, pageUrl: string): ChangelogParse {
+  const cleaned = html
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, ' ');
+  const headings = [...cleaned.matchAll(/<h([12])\b[^>]*>([\s\S]*?)<\/h\1>/gi)].map((match) => ({
+    level: Number(match[1]),
+    text: stripHtml(match[2]),
+    start: match.index ?? 0,
+    end: (match.index ?? 0) + match[0].length,
+  }));
+
+  const items: NoteItem[] = [];
+  let posts = 0;
+  let published: Date | null = null;
+  for (let i = 0; i < headings.length; i++) {
+    const heading = headings[i];
+    if (!heading) continue;
+    if (heading.level === 1) {
+      published = parseFullDate(heading.text);
+      continue;
+    }
+    if (!published || !heading.text || heading.text === 'Was this article helpful?') continue;
+    posts += 1;
+    const next = headings[i + 1];
+    const slice = cleaned.slice(heading.end, next ? next.start : cleaned.length);
+    const body = [...slice.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/gi)]
+      .map((paragraph) => stripHtml(paragraph[1]))
+      .filter(Boolean)
+      .join(' ');
+    if (!body || !inWindow(published, now)) continue;
+    items.push({
+      title: heading.text,
+      body,
+      link: pageUrl,
+      publishedAt: published,
+      dateIso: utcDate(published),
+    });
+  }
+  items.sort((a, b) => b.publishedAt.getTime() - a.publishedAt.getTime());
+  return { posts, items };
+}

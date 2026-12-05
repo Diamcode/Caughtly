@@ -13,7 +13,8 @@ export type ToolId =
   | 'midjourney'
   | 'notion'
   | 'linear'
-  | 'github-copilot';
+  | 'github-copilot'
+  | 'grokbot';
 
 export type Impact = 'Big' | 'Useful' | 'Minor';
 

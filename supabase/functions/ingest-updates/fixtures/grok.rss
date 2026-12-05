@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+<channel>
+<item>
+<title>Routine dialog, saved logins, and easier updates (1.7.0)</title>
+<link>https://grok.com/product/bot/changelog#v1.7.0</link>
+<guid>https://grok.com/product/bot/changelog#v1.7.0</guid>
+<pubDate>Thu, 03 Dec 2026 00:00:00 GMT</pubDate>
+<content:encoded><![CDATA[<h3>New</h3><ul><li>A routine opens in a dialog titled with the routine's name.</li></ul>]]></content:encoded>
+</item>
+<item>
+<title>Apple Health and flight search (iPhone 1.30.0)</title>
+<link>https://grok.com/product/bot/changelog#ios-v1.30.0</link>
+<guid>https://grok.com/product/bot/changelog#ios-v1.30.0</guid>
+<pubDate>Fri, 04 Dec 2026 00:00:00 GMT</pubDate>
+<content:encoded><![CDATA[<h3>New</h3><ul><li>The Bot can read the Health data you allow.</li></ul>]]></content:encoded>
+</item>
+</channel>
+</rss>

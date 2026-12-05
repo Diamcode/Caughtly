@@ -170,6 +170,76 @@ Deno.test('cleanup drops only expired rows and anon cannot run it', async () => 
   }
 });
 
+Deno.test('new ingest tools are allowed and midjourney stays out of the job', async () => {
+  const db = new PGlite();
+  try {
+    await applyMigrations(db);
+    await db.exec(`
+      insert into public.updates (
+        source_key, tool_id, tool_name, title, summary, body,
+        published_at, published_hour, impact, source_url
+      ) values (
+        'grok-row', 'grokbot', 'Grok Bot', 't', 's', 'b',
+        current_date, 12, 'Minor', 'https://grok.com/product/bot/changelog#v1.7.0'
+      );
+    `);
+    const catalog = await db.query<{ tool_id: string }>(
+      "select tool_id from public.updates where source_key = 'grok-row'",
+    );
+    assertEquals(catalog.rows[0].tool_id, 'grokbot');
+
+    let rejected = false;
+    try {
+      await db.exec(`
+        insert into public.updates (
+          source_key, tool_id, tool_name, title, summary, body,
+          published_at, published_hour, impact, source_url
+        ) values (
+          'nope', 'not-a-tool', 'Nope', 't', 's', 'b',
+          current_date, 12, 'Minor', 'https://example.com'
+        );
+      `);
+    } catch (err) {
+      rejected = /check/i.test(err instanceof Error ? err.message : String(err));
+      if (!rejected) throw err;
+    }
+    assertEquals(rejected, true);
+
+    await db.exec('set role service_role');
+    const started = await db.query<{ id: string }>(
+      "select public.ingest_start_run('grokbot')::text as id",
+    );
+    assertEquals(typeof started.rows[0].id, 'string');
+    await db.query(
+      `select public.ingest_save_item(
+        'chatgpt:abc12345',
+        'chatgpt',
+        'https://help.openai.com/en/articles/6825453-chatgpt-release-notes',
+        null,
+        'Composer predictions',
+        'Predictions are out of beta.',
+        now()
+      )`,
+    );
+    const saved = await db.query<{ tool_id: string }>(
+      "select tool_id from ingest.items where source_key = 'chatgpt:abc12345'",
+    );
+    assertEquals(saved.rows[0].tool_id, 'chatgpt');
+
+    let unknown = false;
+    try {
+      await db.query("select public.ingest_start_run('midjourney')");
+    } catch (err) {
+      unknown = /unknown source/i.test(err instanceof Error ? err.message : String(err));
+      if (!unknown) throw err;
+    }
+    assertEquals(unknown, true);
+  } finally {
+    await db.exec('reset role');
+    await db.close();
+  }
+});
+
 Deno.test('cleanup cron is a daily SQL call with no secret', async () => {
   const sql = await Deno.readTextFile(new URL('../../cron/ingest_updates.sql', import.meta.url));
   assertEquals(sql.includes("'ingest-cleanup-daily'"), true);

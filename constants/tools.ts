@@ -23,6 +23,7 @@ export const TOOL_CATALOG: ToolInfo[] = [
     subtitle: 'AI code assistant',
     category: 'engineering',
   },
+  { id: 'grokbot', name: 'Grok Bot', subtitle: 'AI teammate', category: 'assistant' },
 ];
 
 export const ROLE_TOOL_DEFAULTS: Record<Role, ToolId[]> = {
@@ -54,6 +55,7 @@ export const tools: Record<ToolId, ToolColor> = {
   notion: { tint: '#F0EEF0', ink: '#4A4640' },
   linear: { tint: '#E4E8FF', ink: '#3F4A8C' },
   'github-copilot': { tint: '#E8F3EA', ink: '#3D6B4F' },
+  grokbot: { tint: '#E7EEF2', ink: '#3E5160' },
 };
 
 export function getToolColor(toolId: ToolId): ToolColor {
