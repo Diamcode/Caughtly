@@ -1,4 +1,4 @@
-import type { ToolId } from './sources.ts';
+import type { FeedCategory, ToolId } from './sources.ts';
 import { stripHtml, unwrapCdata } from './text.ts';
 import { inWindow } from './window.ts';
 
@@ -9,6 +9,13 @@ export type FeedItem = {
   link: string;
   guid: string | null;
   publishedAt: Date;
+};
+
+export type FeedPage = {
+  /** Items inside the window that also match the category, when one is set. */
+  items: FeedItem[];
+  /** In-window items before the category filter. A zero stops feed pagination. */
+  inWindow: number;
 };
 
 function blocks(xml: string, tag: string): string[] {
@@ -58,6 +65,23 @@ function parseDate(value: string | null): Date | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
+function categories(block: string): FeedCategory[] {
+  const re = /<(?:[\w.-]+:)?category\b([^>]*)>([\s\S]*?)<\/(?:[\w.-]+:)?category>/gi;
+  const found: FeedCategory[] = [];
+  for (const match of block.matchAll(re)) {
+    const value = stripHtml(unwrapCdata(match[2]));
+    if (!value) continue;
+    found.push({ domain: attr(match[1], 'domain') ?? '', value });
+  }
+  return found;
+}
+
+function selected(found: FeedCategory[], category?: FeedCategory): boolean {
+  if (!category) return true;
+  const domain = category.domain.toLowerCase();
+  return found.some((cat) => cat.domain.toLowerCase() === domain && cat.value === category.value);
+}
+
 function itemFromBlock(block: string, toolId: ToolId, now: Date): FeedItem | null {
   const title = tagText(block, ['title']);
   const link = feedLink(block);
@@ -69,15 +93,32 @@ function itemFromBlock(block: string, toolId: ToolId, now: Date): FeedItem | nul
   return { toolId, title, body, link, guid, publishedAt: published };
 }
 
-/** RSS 2.0 and Atom items inside the lookback window. Undated items are dropped. */
-export function parseFeed(xml: string, toolId: ToolId, now: Date): FeedItem[] {
+/**
+ * RSS 2.0 and Atom items inside the lookback window. Undated items are dropped.
+ * `inWindow` counts those items before the category filter.
+ */
+export function parseFeedPage(
+  xml: string,
+  toolId: ToolId,
+  now: Date,
+  category?: FeedCategory,
+): FeedPage {
   const chunks = blocks(xml, 'item');
   const entries = chunks.length > 0 ? chunks : blocks(xml, 'entry');
   const items: FeedItem[] = [];
+  let inWindow = 0;
   for (const block of entries) {
     const item = itemFromBlock(block, toolId, now);
-    if (item) items.push(item);
+    if (!item) continue;
+    inWindow += 1;
+    if (!selected(categories(block), category)) continue;
+    items.push(item);
   }
   items.sort((a, b) => b.publishedAt.getTime() - a.publishedAt.getTime());
-  return items;
+  return { items, inWindow };
+}
+
+/** RSS 2.0 and Atom items inside the lookback window. Undated items are dropped. */
+export function parseFeed(xml: string, toolId: ToolId, now: Date): FeedItem[] {
+  return parseFeedPage(xml, toolId, now).items;
 }

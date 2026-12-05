@@ -1,5 +1,6 @@
 import {
   FETCH_TIMEOUT_MS,
+  MAX_FEED_PAGES,
   MAX_PER_RUN,
   MAX_PER_SOURCE,
   MAX_STORED_BODY,
@@ -8,11 +9,11 @@ import {
 } from './constants.ts';
 import type { IngestDb, RunPatch, UpdateRow } from './db.ts';
 import { readLimitedBody } from './fetch_body.ts';
-import { parseFeed } from './parse_feed.ts';
-import { parseChangelog } from './parse_changelog.ts';
+import { parseFeedPage } from './parse_feed.ts';
+import { parseChangelog, parseDatedNotes } from './parse_changelog.ts';
 import { rateItem, type ModelClient } from './rate.ts';
-import { roundRobin } from './select.ts';
-import { canonicalIdentity, claudeCanonical, officialHttpsUrl, sourceKey, sourceUrlFor } from './source_key.ts';
+import { cronSlot, rotate, roundRobin } from './select.ts';
+import { canonicalIdentity, noteCanonical, officialHttpsUrl, sourceKey, sourceUrlFor } from './source_key.ts';
 import { SOURCES, type Source } from './sources.ts';
 import { utcDate, utcHour } from './window.ts';
 
@@ -79,16 +80,17 @@ async function toCandidate(
   guid: string | null,
   publishedAt: Date,
 ): Promise<Candidate | null> {
+  const keep = source.keepFragment === true;
   const sourceUrl = source.kind === 'markdown'
     ? officialHttpsUrl(link, source.allowedHosts)
-    : sourceUrlFor(link, guid, source.allowedHosts);
+    : sourceUrlFor(link, guid, source.allowedHosts, keep);
   if (!sourceUrl) return null;
 
   let canonical: string;
   try {
     canonical = source.kind === 'markdown'
-      ? claudeCanonical(utcDate(publishedAt), title)
-      : canonicalIdentity(guid, sourceUrl, source.allowedHosts);
+      ? noteCanonical(source.toolId, utcDate(publishedAt), title)
+      : canonicalIdentity(guid, sourceUrl, source.allowedHosts, keep);
   } catch {
     return null;
   }
@@ -104,24 +106,42 @@ async function toCandidate(
   };
 }
 
-async function readSource(source: Source, text: string, now: Date): Promise<Candidate[]> {
+type Read = { items: Candidate[]; inWindow: number };
+
+function pageCount(source: Source): number {
+  if (source.kind !== 'feed') return 1;
+  const asked = source.maxPages ?? 1;
+  if (!Number.isFinite(asked) || asked < 1) return 1;
+  return Math.min(Math.floor(asked), MAX_FEED_PAGES);
+}
+
+function feedPageUrl(base: string, page: number): string {
+  if (page <= 1) return base;
+  const url = new URL(base);
+  url.searchParams.set('paged', String(page));
+  return url.toString();
+}
+
+async function readSource(source: Source, text: string, now: Date): Promise<Read> {
   if (source.kind === 'markdown') {
-    const parsed = parseChangelog(text, now, source.pageUrl ?? source.url);
+    const parsed = source.datedNotes
+      ? parseDatedNotes(text, now, source.pageUrl ?? source.url)
+      : parseChangelog(text, now, source.pageUrl ?? source.url);
     if (parsed.posts === 0) throw new Error('parse_empty');
     const items: Candidate[] = [];
     for (const note of parsed.items) {
       const item = await toCandidate(source, note.title, note.body, note.link, null, note.publishedAt);
       if (item) items.push(item);
     }
-    return items;
+    return { items, inWindow: parsed.posts };
   }
-  const notes = parseFeed(text, source.toolId, now);
+  const page = parseFeedPage(text, source.toolId, now, source.category);
   const items: Candidate[] = [];
-  for (const note of notes) {
+  for (const note of page.items) {
     const item = await toCandidate(source, note.title, note.body, note.link, note.guid, note.publishedAt);
     if (item) items.push(item);
   }
-  return items;
+  return { items, inWindow: page.inWindow };
 }
 
 async function fetchSource(source: Source, deps: Deps, deadline: number, runId: string): Promise<SourceState> {
@@ -142,37 +162,54 @@ async function fetchSource(source: Source, deps: Deps, deadline: number, runId: 
     state.error = 'deadline';
     return state;
   }
-  const remain = Math.max(1, deadline - deps.now());
   try {
-    const response = await deps.fetch(source.url, {
-      redirect: 'manual',
-      headers: {
-        accept: 'application/xml, application/rss+xml, application/atom+xml, text/markdown, text/plain',
-        'user-agent': USER_AGENT,
-      },
-      signal: AbortSignal.timeout(Math.min(FETCH_TIMEOUT_MS, remain)),
-    });
-    state.httpStatus = response.status;
-    if ((response.status >= 300 && response.status < 400) || response.type === 'opaqueredirect') {
-      state.error = 'redirect';
-      return state;
+    const collected: Candidate[] = [];
+    const seenKey = new Set<string>();
+    const pages = pageCount(source);
+    for (let page = 1; page <= pages; page++) {
+      if (deps.now() >= deadline) {
+        state.error = 'deadline';
+        return state;
+      }
+      const url = source.kind === 'feed' ? feedPageUrl(source.url, page) : source.url;
+      const remain = Math.max(1, deadline - deps.now());
+      const response = await deps.fetch(url, {
+        redirect: 'manual',
+        headers: {
+          accept: 'application/xml, application/rss+xml, application/atom+xml, text/markdown, text/plain',
+          'user-agent': USER_AGENT,
+        },
+        signal: AbortSignal.timeout(Math.min(FETCH_TIMEOUT_MS, remain)),
+      });
+      state.httpStatus = response.status;
+      if ((response.status >= 300 && response.status < 400) || response.type === 'opaqueredirect') {
+        state.error = 'redirect';
+        return state;
+      }
+      const finalHost = responseHost(response.url);
+      const requestedHost = new URL(url).hostname.toLowerCase();
+      if (finalHost && finalHost !== requestedHost) {
+        state.error = 'redirect';
+        return state;
+      }
+      if (!response.ok) {
+        state.error = `http ${response.status}`;
+        return state;
+      }
+      const text = await readLimitedBody(response);
+      const parsed = await readSource(source, text, new Date(deps.now()));
+      for (const item of parsed.items) {
+        if (seenKey.has(item.sourceKey)) continue;
+        seenKey.add(item.sourceKey);
+        collected.push(item);
+      }
+      if (source.kind !== 'feed' || parsed.inWindow === 0) break;
     }
-    const finalHost = responseHost(response.url);
-    const sourceHost = new URL(source.url).hostname.toLowerCase();
-    if (finalHost && finalHost !== sourceHost) {
-      state.error = 'redirect';
-      return state;
-    }
-    if (!response.ok) {
-      state.error = `http ${response.status}`;
-      return state;
-    }
-    const text = await readLimitedBody(response);
-    const parsed = await readSource(source, text, new Date(deps.now()));
-    state.seen = parsed.length;
-    if (parsed.length === 0) return state;
-    const terminal = await deps.db.terminalKeys(parsed.map((item) => item.sourceKey));
-    const unseen = parsed.filter((item) => !terminal.has(item.sourceKey));
+    collected.sort((a, b) => b.publishedAt.getTime() - a.publishedAt.getTime());
+    state.seen = collected.length;
+    if (collected.length === 0) return state;
+    const terminal = await deps.db.terminalKeys(collected.map((item) => item.sourceKey));
+    const unseen = collected.filter((item) => !terminal.has(item.sourceKey));
     state.newCount = unseen.length;
     state.fresh = unseen.slice(0, MAX_PER_SOURCE);
   } catch (err) {
@@ -214,8 +251,9 @@ export async function runIngest(deps: Deps): Promise<RunReport> {
       SOURCES.map((source, index) => fetchSource(source, deps, deadline, runIds[index])),
     );
 
+    const slot = cronSlot(utcHour(new Date(deps.now())), states.length);
     const picked = roundRobin(
-      states.map((state) => state.fresh),
+      rotate(states.map((state) => state.fresh), slot),
       MAX_PER_RUN,
     );
     const ratedKeys = new Set<string>();

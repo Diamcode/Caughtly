@@ -184,6 +184,7 @@ function isToolIdValue(value: string): value is ToolId {
     value === 'midjourney' ||
     value === 'notion' ||
     value === 'linear' ||
-    value === 'github-copilot'
+    value === 'github-copilot' ||
+    value === 'grokbot'
   );
 }
