@@ -13,7 +13,7 @@ const DIRECTIONS = [
   [1, 1],
 ] as const;
 
-const RINGS = [3, 6];
+const RINGS = [2, 4];
 
 type OutlinedNumeralProps = {
   value: string;
@@ -63,8 +63,8 @@ const styles = StyleSheet.create({
   },
   numeral: {
     fontFamily: fonts.displayBold,
-    fontSize: 96,
-    lineHeight: 112,
+    fontSize: 72,
+    lineHeight: 84,
     letterSpacing: -1,
     color: colors.foreground,
     textAlign: 'center',
