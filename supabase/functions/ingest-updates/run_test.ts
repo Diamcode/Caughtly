@@ -196,13 +196,12 @@ Deno.test('a new item is rated once, and a spend limit stops the run', async () 
     },
   };
   const claude = [
-    '### November 24, 2026',
-    '',
-    '**Install artifacts**',
-    '',
-    'Install an artifact as an app.',
-    '',
-  ].join('\n');
+    '<article data-post="">',
+    '<span>Nov 24, 2026</span>',
+    '<h2><a href="/changelog/install-claude-artifacts-as-apps">Install artifacts</a></h2>',
+    '<p>Install an artifact as an app.</p>',
+    '</article>',
+  ].join('');
   const report = await runIngest({
     db,
     model: ai,
@@ -210,7 +209,7 @@ Deno.test('a new item is rated once, and a spend limit stops the run', async () 
     now: () => NOW,
     fetch(url) {
       if (url.includes('cursor.com')) return Promise.resolve(new Response(RSS, { status: 200 }));
-      if (url.includes('release-notes.md')) return Promise.resolve(new Response(claude, { status: 200 }));
+      if (url.includes('claude.com/changelog')) return Promise.resolve(new Response(claude, { status: 200 }));
       return Promise.resolve(new Response('<rss><channel></channel></rss>', { status: 200 }));
     },
   });
@@ -350,8 +349,96 @@ Deno.test('javascript and foreign-host links are dropped before rating', async (
   assertEquals(ai.calls.length, 0);
   assertEquals(db.calls, 0);
   assertEquals(db.updates.length, 0);
+  const cursor = report.sources?.find((source) => source.source === 'cursor');
+  assertEquals(cursor?.seen, 0);
+  assertEquals(cursor?.error, null);
+  assertEquals(cursor?.status, 'empty');
   assertEquals(db.updates.some((row) => row.source_url.includes('javascript:')), false);
   assertEquals(db.updates.some((row) => row.source_url.includes('evil.example')), false);
+  assertEquals(db.updates.some((row) => row.source_url.includes('rss.xml')), false);
+});
+
+Deno.test('feed items keep their entry link and claude items keep the changelog slug', async () => {
+  const db = memoryDb();
+  const ai = model(rated);
+  const claude = [
+    '<article data-post="">',
+    '<span>Nov 24, 2026</span>',
+    '<h2><a href="/changelog/install-claude-artifacts-as-apps">Install Claude artifacts as apps</a></h2>',
+    '<p>Install a Claude artifact as a desktop app.</p>',
+    '</article>',
+    '<article data-post="">',
+    '<span>Nov 30, 2026</span>',
+    '<h2><a href="https://evil.example/changelog/phish">Foreign</a></h2>',
+    '<p>Dropped.</p>',
+    '</article>',
+  ].join('');
+  const report = await runIngest({
+    db,
+    model: ai,
+    openAiKey: 'test-key',
+    now: () => NOW,
+    fetch(url) {
+      if (url.includes('cursor.com')) return Promise.resolve(new Response(RSS, { status: 200 }));
+      if (url.includes('claude.com/changelog')) return Promise.resolve(new Response(claude, { status: 200 }));
+      return Promise.resolve(new Response('<rss><channel></channel></rss>', { status: 200 }));
+    },
+  });
+  assertEquals(report.ok, true);
+  assertEquals(ai.calls.length, 2);
+  const links = db.updates.map((row) => [row.tool_id, row.source_url]).sort();
+  assertEquals(links, [
+    ['claude', 'https://claude.com/changelog/install-claude-artifacts-as-apps'],
+    ['cursor', 'https://cursor.com/changelog/voice'],
+  ]);
+  assertEquals(db.updates.some((row) => row.source_url.includes('rss.xml')), false);
+  assertEquals(db.updates.some((row) => row.source_url.includes('evil.example')), false);
+});
+
+Deno.test('a changelog with no posts is parse_empty, and an out-of-window post stays empty', async () => {
+  const db = memoryDb();
+  const ai = model(rated);
+  const missing = await runIngest({
+    db,
+    model: ai,
+    openAiKey: 'test-key',
+    now: () => NOW,
+    fetch(url) {
+      if (url.includes('claude.com/changelog')) {
+        return Promise.resolve(new Response('<html><title>Changelog</title></html>', { status: 200 }));
+      }
+      return Promise.resolve(new Response('<rss><channel></channel></rss>', { status: 200 }));
+    },
+  });
+  const claude = missing.sources?.find((source) => source.source === 'claude');
+  const figma = missing.sources?.find((source) => source.source === 'figma');
+  assertEquals(claude?.error, 'parse_empty');
+  assertEquals(claude?.status, 'error');
+  assertEquals(claude?.seen, 0);
+  assertEquals(figma?.error, null);
+  assertEquals(figma?.status, 'empty');
+  assertEquals(ai.calls.length, 0);
+
+  const staleDb = memoryDb();
+  const stale = await runIngest({
+    db: staleDb,
+    model: ai,
+    openAiKey: 'test-key',
+    now: () => NOW,
+    fetch(url) {
+      if (url.includes('claude.com/changelog')) {
+        return Promise.resolve(new Response(
+          '<article data-post=""><span>Jan 2, 2020</span><h2><a href="/changelog/ancient-note">Ancient note</a></h2><p>Too old.</p></article>',
+          { status: 200 },
+        ));
+      }
+      return Promise.resolve(new Response('<rss><channel></channel></rss>', { status: 200 }));
+    },
+  });
+  const aged = stale.sources?.find((source) => source.source === 'claude');
+  assertEquals(aged?.error, null);
+  assertEquals(aged?.status, 'empty');
+  assertEquals(aged?.seen, 0);
 });
 
 Deno.test('a redirect and an oversized feed are errors and are not rated', async () => {
