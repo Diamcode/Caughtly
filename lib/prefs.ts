@@ -111,6 +111,65 @@ export function isToolLocked(prefs: Prefs, id: ToolId): boolean {
   return !activeTools(prefs).includes(id);
 }
 
+export type ToolDraft = {
+  tools: ToolId[];
+  trackedTool: ToolId | null;
+};
+
+export type ToolDraftResult =
+  | { action: 'update'; draft: ToolDraft }
+  | { action: 'paywall'; pendingTool?: ToolId };
+
+export function toolDraftFromPrefs(prefs: Prefs): ToolDraft {
+  return {
+    tools: [...prefs.tools],
+    trackedTool: prefs.trackedTool,
+  };
+}
+
+/** True when the draft would save the same tools list and tracked tool. */
+export function sameToolDraft(prefs: Prefs, draft: ToolDraft): boolean {
+  return (
+    prefs.trackedTool === draft.trackedTool &&
+    prefs.tools.length === draft.tools.length &&
+    prefs.tools.every((tool, index) => tool === draft.tools[index])
+  );
+}
+
+/**
+ * One tap on Settings → Tools, applied to a local draft.
+ * Free-plan locks and the second-tool paywall match the rules used before the draft.
+ */
+export function applyToolTap(prefs: Prefs, draft: ToolDraft, id: ToolId): ToolDraftResult {
+  const view: Prefs = { ...prefs, tools: draft.tools, trackedTool: draft.trackedTool };
+  if (isToolLocked(view, id)) return { action: 'paywall' };
+
+  const tracked = activeTools(view);
+  if (tracked.includes(id)) {
+    const tools = draft.tools.filter((tool) => tool !== id);
+    const stillTracked = draft.trackedTool != null && tools.includes(draft.trackedTool);
+    return {
+      action: 'update',
+      draft: {
+        tools,
+        trackedTool: stillTracked ? draft.trackedTool : (tools[0] ?? null),
+      },
+    };
+  }
+
+  if (view.isPro || tracked.length === 0) {
+    return {
+      action: 'update',
+      draft: {
+        tools: [...draft.tools, id],
+        trackedTool: view.isPro ? draft.trackedTool : id,
+      },
+    };
+  }
+
+  return { action: 'paywall', pendingTool: id };
+}
+
 export function parseCatchUpTime(value: string) {
   const [hours, minutes] = value.split(':').map(Number);
   return {

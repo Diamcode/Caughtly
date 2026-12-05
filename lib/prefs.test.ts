@@ -4,10 +4,13 @@ import { describe, it } from 'node:test';
 import type { ToolId } from '../data/types.ts';
 import {
   activeTools,
+  applyToolTap,
   briefingPrefsChanged,
   DEFAULT_PREFS,
   mergePrefs,
   normalizePrefs,
+  sameToolDraft,
+  toolDraftFromPrefs,
   type Prefs,
 } from './prefs.ts';
 
@@ -165,5 +168,68 @@ describe('activeTools', () => {
       ),
       ['figma', 'linear']
     );
+  });
+});
+
+describe('tool draft', () => {
+  const free = prefs({
+    isPro: false,
+    tools: ['figma', 'chatgpt'] satisfies ToolId[],
+    trackedTool: 'figma',
+  });
+
+  it('starts from the saved list and stays unchanged until a tap', () => {
+    const draft = toolDraftFromPrefs(free);
+    assert.deepEqual(draft, { tools: ['figma', 'chatgpt'], trackedTool: 'figma' });
+    assert.equal(sameToolDraft(free, draft), true);
+  });
+
+  it('does not add a second free tool', () => {
+    const draft = toolDraftFromPrefs(free);
+    assert.deepEqual(applyToolTap(free, draft, 'linear'), {
+      action: 'paywall',
+      pendingTool: 'linear',
+    });
+    assert.equal(sameToolDraft(free, draft), true);
+  });
+
+  it('does not toggle a locked free tool', () => {
+    const draft = toolDraftFromPrefs(free);
+    assert.deepEqual(applyToolTap(free, draft, 'chatgpt'), { action: 'paywall' });
+    assert.equal(sameToolDraft(free, draft), true);
+  });
+
+  it('promotes the next saved tool when the active one is unchecked', () => {
+    const next = applyToolTap(free, toolDraftFromPrefs(free), 'figma');
+    assert.deepEqual(next, {
+      action: 'update',
+      draft: { tools: ['chatgpt'], trackedTool: 'chatgpt' },
+    });
+    if (next.action !== 'update') return;
+    assert.equal(sameToolDraft(free, next.draft), false);
+  });
+
+  it('clears the draft when the only tool is unchecked', () => {
+    const only = prefs({
+      isPro: false,
+      tools: ['figma'] satisfies ToolId[],
+      trackedTool: 'figma',
+    });
+    assert.deepEqual(applyToolTap(only, toolDraftFromPrefs(only), 'figma'), {
+      action: 'update',
+      draft: { tools: [], trackedTool: null },
+    });
+  });
+
+  it('lets Pro add another tool without moving the tracked tool', () => {
+    const pro = prefs({
+      isPro: true,
+      tools: ['figma'] satisfies ToolId[],
+      trackedTool: 'figma',
+    });
+    assert.deepEqual(applyToolTap(pro, toolDraftFromPrefs(pro), 'linear'), {
+      action: 'update',
+      draft: { tools: ['figma', 'linear'], trackedTool: 'figma' },
+    });
   });
 });

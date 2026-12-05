@@ -1,24 +1,37 @@
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 
+import { Button } from '@/components/Button';
 import { Screen } from '@/components/Screen';
 import { SelectableRow } from '@/components/SelectableRow';
 import { TOOL_CATALOG } from '@/constants/tools';
+import { spacing } from '@/constants/theme';
 import { usePrefs } from '@/context/PrefsProvider';
 import type { ToolId } from '@/data/types';
-import { spacing } from '@/constants/theme';
 import { confirmBriefingChange } from '@/lib/confirmBriefingChange';
 import {
   activeTools,
-  briefingPrefsChanged,
+  applyToolTap,
   isToolLocked,
-  mergePrefs,
-  type Prefs,
+  sameToolDraft,
+  toolDraftFromPrefs,
+  type ToolDraft,
 } from '@/lib/prefs';
 
 export default function EditToolsScreen() {
   const { prefs, setPrefs } = usePrefs();
-  const tracked = activeTools(prefs);
+  const savedStamp = `${prefs.isPro}:${prefs.trackedTool ?? ''}:${prefs.tools.join('\0')}`;
+  const [stamp, setStamp] = useState(savedStamp);
+  const [draft, setDraft] = useState<ToolDraft>(() => toolDraftFromPrefs(prefs));
+  if (stamp !== savedStamp) {
+    setStamp(savedStamp);
+    setDraft(toolDraftFromPrefs(prefs));
+  }
+  const shown = stamp === savedStamp ? draft : toolDraftFromPrefs(prefs);
+  const view = { ...prefs, tools: shown.tools, trackedTool: shown.trackedTool };
+  const tracked = activeTools(view);
+  const unchanged = sameToolDraft(prefs, shown);
 
   const openPaywall = (pendingTool?: ToolId) => {
     router.push({
@@ -27,43 +40,21 @@ export default function EditToolsScreen() {
     });
   };
 
-  const saveBriefingPatch = (patch: Partial<Prefs>) => {
-    const next = mergePrefs(prefs, patch);
-    if (!briefingPrefsChanged(prefs, next)) {
-      setPrefs(patch);
+  const toggle = (id: ToolId) => {
+    const result = applyToolTap(prefs, shown, id);
+    if (result.action === 'paywall') {
+      openPaywall(result.pendingTool);
       return;
     }
-    confirmBriefingChange(() => setPrefs(patch));
+    setDraft(result.draft);
   };
 
-  const toggle = (id: ToolId) => {
-    const locked = isToolLocked(prefs, id);
-    if (locked) {
-      openPaywall();
-      return;
-    }
-
-    const isTracked = tracked.includes(id);
-    if (isTracked) {
-      const tools = prefs.tools.filter((tool) => tool !== id);
-      const stillTracked =
-        prefs.trackedTool != null && tools.includes(prefs.trackedTool);
-      saveBriefingPatch({
-        tools,
-        trackedTool: stillTracked ? prefs.trackedTool : (tools[0] ?? null),
-      });
-      return;
-    }
-
-    if (prefs.isPro || tracked.length === 0) {
-      saveBriefingPatch({
-        tools: [...prefs.tools, id],
-        trackedTool: prefs.isPro ? prefs.trackedTool : id,
-      });
-      return;
-    }
-
-    openPaywall(id);
+  const apply = () => {
+    if (unchanged) return;
+    confirmBriefingChange(() => {
+      setPrefs({ tools: shown.tools, trackedTool: shown.trackedTool });
+      router.back();
+    });
   };
 
   return (
@@ -71,10 +62,11 @@ export default function EditToolsScreen() {
       title="Which tools do you use?"
       subtitle="Pick the ones you care about. You can change this anytime."
       edges={['left', 'right']}
+      footer={<Button label="Apply" disabled={unchanged} onPress={apply} />}
     >
       <View style={styles.list}>
         {TOOL_CATALOG.map((tool) => {
-          const locked = isToolLocked(prefs, tool.id);
+          const locked = isToolLocked(view, tool.id);
           const selected = tracked.includes(tool.id);
           return (
             <SelectableRow
@@ -83,6 +75,7 @@ export default function EditToolsScreen() {
               detail={tool.subtitle}
               selected={selected}
               locked={locked}
+              indicator="checkbox"
               onPress={() => toggle(tool.id)}
             />
           );

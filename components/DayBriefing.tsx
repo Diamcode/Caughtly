@@ -78,18 +78,19 @@ export function MoreUpdates({
 }) {
   const { isExpanded, toggleExpanded } = useBriefingUi();
   const expanded = isExpanded(iso);
-  const label = moreLabel(updates.length, quiet);
+  const copy = moreCopy(updates.length, quiet);
 
   return (
     <View style={styles.section}>
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded }}
-        accessibilityLabel={expanded ? `Hide ${label}` : `Show ${label}`}
+        accessibilityLabel={expanded ? copy.hide : copy.title}
         onPress={() => toggleExpanded(iso)}
         style={({ pressed }) => [styles.showAll, pressed && styles.pressed]}
       >
-        <Text style={styles.showAllText}>{label}</Text>
+        <Text style={styles.showAllText}>{copy.title}</Text>
+        <Text style={styles.showAllSub}>{copy.sub}</Text>
       </Pressable>
       {expanded ? (
         <View style={styles.mainStack}>
@@ -108,13 +109,14 @@ export function MoreUpdates({
   );
 }
 
-function moreLabel(count: number, quiet: boolean): string {
-  if (quiet) {
-    return count === 1
-      ? '1 other update from your tools'
-      : `${count} other updates from your tools`;
-  }
-  return count === 1 ? '1 more from your tools' : `${count} more from your tools`;
+function moreCopy(count: number, quiet: boolean): { title: string; hide: string; sub: string } {
+  const noun = count === 1 ? 'other update' : 'other updates';
+  const phrase = `${count} ${noun} from your tools`;
+  return {
+    title: `Show ${phrase}`,
+    hide: `Hide ${phrase}`,
+    sub: quiet ? 'Nothing in your top briefing' : 'Outside your top briefing',
+  };
 }
 
 function Card({
@@ -153,12 +155,17 @@ const styles = StyleSheet.create({
     color: colors.foreground,
   },
   showAll: {
-    alignSelf: 'flex-start',
+    alignSelf: 'stretch',
     paddingVertical: spacing.xs,
+    gap: 2,
   },
   showAllText: {
     ...typography.bodyBold,
     color: colors.foreground,
+  },
+  showAllSub: {
+    ...typography.caption,
+    color: colors.mutedForeground,
   },
   pressed: {
     opacity: 0.7,
