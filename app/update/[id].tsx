@@ -1,6 +1,7 @@
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import * as WebBrowser from 'expo-web-browser';
+import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 
@@ -8,25 +9,30 @@ import { Button } from '@/components/Button';
 import { Screen } from '@/components/Screen';
 import { colors, fonts, radius, spacing, typography } from '@/constants/theme';
 import { getToolColor } from '@/constants/tools';
+import { useBriefingUi } from '@/context/BriefingUiProvider';
 import { usePrefs } from '@/context/PrefsProvider';
 import { useUpdates } from '@/context/UpdatesProvider';
-import type { Role } from '@/data/types';
 import {
   formatTimeAgo,
-  getNextInBriefing,
   getUpdateById,
 } from '@/data/updates';
+import {
+  forYouLine,
+  nextInBriefing,
+  PAYWALL_ENABLED,
+  selectDay,
+} from '@/lib/briefing';
+import { activeTools } from '@/lib/prefs';
 
 export default function UpdateDetailScreen() {
-  const { id, role: roleParam } = useLocalSearchParams<{
-    id: string;
-    role?: string;
-  }>();
+  const { id } = useLocalSearchParams<{ id: string }>();
   const { prefs } = usePrefs();
+  const { expandedSet } = useBriefingUi();
   const { updates, status, error, retry } = useUpdates();
-  const role = (roleParam as Role) || prefs.role;
+  const role = prefs.role;
   const updateId = typeof id === 'string' ? id : '';
   const update = getUpdateById(updates, updateId);
+  const pickedTools = useMemo(() => activeTools(prefs), [prefs]);
 
   if (!update) {
     if (status === 'loading') {
@@ -55,10 +61,17 @@ export default function UpdateDetailScreen() {
     );
   }
 
-  const forYou = update.forYou[role] ?? update.summary;
+  const forYou = forYouLine(update, role);
   const timeAgo = formatTimeAgo(update.publishedAt, update.publishedHour);
   const { ink } = getToolColor(update.toolId);
-  const next = getNextInBriefing(updates, update.id, role);
+  const selection = selectDay(updates, update.publishedAt, {
+    role,
+    pickedTools,
+  });
+  const next = nextInBriefing(selection, update.id, {
+    expanded: expandedSet(update.publishedAt),
+    paywallEnabled: PAYWALL_ENABLED,
+  });
 
   const copyPrompt = async () => {
     if (!update.prompt) return;
@@ -147,7 +160,7 @@ export default function UpdateDetailScreen() {
             onPress={() =>
               router.push({
                 pathname: '/update/[id]',
-                params: { id: next.id, role },
+                params: { id: next.id },
               })
             }
             style={({ pressed }) => [

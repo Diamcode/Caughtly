@@ -5,6 +5,7 @@ import { Screen } from '@/components/Screen';
 import { SelectableRow } from '@/components/SelectableRow';
 import { usePrefs } from '@/context/PrefsProvider';
 import { spacing } from '@/constants/theme';
+import { confirmBriefingChange } from '@/lib/confirmBriefingChange';
 import { ROLE_OPTIONS } from '@/lib/prefs';
 
 export default function EditRoleScreen() {
@@ -23,8 +24,14 @@ export default function EditRoleScreen() {
             title={option.label}
             selected={prefs.role === option.id}
             onPress={() => {
-              setPrefs({ role: option.id });
-              router.back();
+              if (option.id === prefs.role) {
+                router.back();
+                return;
+              }
+              confirmBriefingChange(() => {
+                setPrefs({ role: option.id });
+                router.back();
+              });
             }}
           />
         ))}

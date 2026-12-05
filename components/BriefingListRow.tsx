@@ -2,15 +2,17 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 
 import type { Role, Update } from '@/data/types';
+import { forYouLine } from '@/lib/briefing';
 import { formatTimeAgo } from '@/data/updates';
 import { getToolColor, getToolInitials } from '@/constants/tools';
 import { colors, fonts, radius, shadow, spacing, typography } from '@/constants/theme';
 
 type CompactCardProps = {
   compact: true;
+  stretch?: boolean;
   update: Pick<Update, 'toolId' | 'toolName' | 'title'>;
   role?: never;
-  onPress?: never;
+  onPress?: () => void;
 };
 
 type FullCardProps = {
@@ -36,23 +38,13 @@ function ToolChip({ toolId, toolName }: { toolId: Update['toolId']; toolName: st
 /** Soft white update card — matches the original Today mock. */
 export function BriefingCard(props: BriefingCardProps) {
   if (props.compact) {
-    const { update } = props;
-    return (
-      <View style={[styles.card, styles.compactCard]} pointerEvents="none">
-        <View style={styles.toolRow}>
-          <ToolChip toolId={update.toolId} toolName={update.toolName} />
-          <Text style={styles.compactTitle} numberOfLines={1}>
-            {update.title}
-          </Text>
-        </View>
-      </View>
-    );
+    return <CompactBriefingCard {...props} />;
   }
 
   const { update, role, onPress } = props;
   const timeAgo = formatTimeAgo(update.publishedAt, update.publishedHour);
   const isBig = update.impact === 'Big';
-  const forYou = update.forYou[role] ?? update.summary;
+  const forYou = forYouLine(update, role);
 
   const handlePress = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -86,6 +78,53 @@ export function BriefingCard(props: BriefingCardProps) {
           {forYou}
         </Text>
       </View>
+    </Pressable>
+  );
+}
+
+function CompactBriefingCard({
+  update,
+  onPress,
+  stretch = false,
+}: {
+  update: CompactCardProps['update'];
+  onPress?: () => void;
+  stretch?: boolean;
+}) {
+  const cardStyle = [
+    styles.card,
+    styles.compactCard,
+    stretch && styles.compactStretch,
+  ];
+  const body = (
+    <View style={styles.toolRow}>
+      <ToolChip toolId={update.toolId} toolName={update.toolName} />
+      <Text style={styles.compactTitle} numberOfLines={1}>
+        {update.title}
+      </Text>
+    </View>
+  );
+
+  if (!onPress) {
+    return (
+      <View style={cardStyle} pointerEvents="none">
+        {body}
+      </View>
+    );
+  }
+
+  const handlePress = () => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    onPress();
+  };
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={handlePress}
+      style={({ pressed }) => [...cardStyle, pressed && styles.pressed]}
+    >
+      {body}
     </Pressable>
   );
 }
@@ -169,6 +208,10 @@ const styles = StyleSheet.create({
     padding: spacing.sm + 2,
     gap: 0,
     maxWidth: 220,
+  },
+  compactStretch: {
+    maxWidth: '100%',
+    alignSelf: 'stretch',
   },
   compactTitle: {
     ...typography.heading,

@@ -10,6 +10,7 @@ import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import 'react-native-reanimated';
 
+import { BriefingUiProvider } from '@/context/BriefingUiProvider';
 import { PrefsProvider } from '@/context/PrefsProvider';
 import { UpdatesProvider } from '@/context/UpdatesProvider';
 import { colors } from '@/constants/theme';
@@ -45,7 +46,8 @@ export default function RootLayout() {
   return (
     <PrefsProvider>
       <UpdatesProvider>
-        <GestureHandlerRootView style={{ flex: 1 }}>
+        <BriefingUiProvider>
+          <GestureHandlerRootView style={{ flex: 1 }}>
           <StatusBar style="dark" />
           <Stack
             screenOptions={{
@@ -66,8 +68,13 @@ export default function RootLayout() {
               name="paywall"
               options={{ title: '', presentation: 'modal', headerShown: false }}
             />
+            <Stack.Screen
+              name="more-paywall"
+              options={{ title: 'More updates', presentation: 'modal' }}
+            />
           </Stack>
-        </GestureHandlerRootView>
+          </GestureHandlerRootView>
+        </BriefingUiProvider>
       </UpdatesProvider>
     </PrefsProvider>
   );

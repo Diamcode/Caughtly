@@ -59,6 +59,20 @@ export function activeTools(prefs: Prefs): ToolId[] {
   return prefs.tools.slice(0, 1);
 }
 
+/** True when role or the tracked-tool set would change the briefing. */
+export function briefingPrefsChanged(before: Prefs, after: Prefs): boolean {
+  if (before.role !== after.role) return true;
+  const previous = activeTools(before);
+  const next = activeTools(after);
+  if (previous.length !== next.length) return true;
+  const seen = new Set(previous);
+  return next.some((id) => !seen.has(id));
+}
+
+export function mergePrefs(current: Prefs, patch: Partial<Prefs>): Prefs {
+  return { ...current, ...patch };
+}
+
 export function isToolLocked(prefs: Prefs, id: ToolId): boolean {
   if (prefs.isPro || !prefs.tools.includes(id)) return false;
   return !activeTools(prefs).includes(id);
