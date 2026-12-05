@@ -7,9 +7,10 @@ import {
   ViewStyle,
   type RefreshControlProps,
 } from 'react-native';
-import { SafeAreaView, type Edge, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
 
-import { colors, spacing, tabScreenBottomPad, typography } from '@/constants/theme';
+import { colors, spacing, typography } from '@/constants/theme';
+import { useTabBarInset } from '@/lib/useTabBarInset';
 
 type ScreenProps = {
   title?: string;
@@ -44,10 +45,8 @@ export function Screen({
     </>
   );
 
-  const insets = useSafeAreaInsets();
-  const padBottom = tabClearance
-    ? tabScreenBottomPad(insets.bottom)
-    : spacing.xl;
+  const tabBarInset = useTabBarInset();
+  const padBottom = (tabClearance ? spacing.md : spacing.xl) + tabBarInset;
 
   return (
     <SafeAreaView style={styles.safe} edges={edges}>
@@ -76,7 +75,11 @@ export function Screen({
           {content}
         </View>
       )}
-      {footer ? <View style={styles.footer}>{footer}</View> : null}
+      {footer ? (
+        <View style={[styles.footer, { paddingBottom: spacing.lg + tabBarInset }]}>
+          {footer}
+        </View>
+      ) : null}
     </SafeAreaView>
   );
 }
@@ -106,7 +109,6 @@ const styles = StyleSheet.create({
   footer: {
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.md,
-    paddingBottom: spacing.lg,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.border,
     backgroundColor: colors.background,

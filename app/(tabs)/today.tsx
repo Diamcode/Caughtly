@@ -38,6 +38,7 @@ import {
   type SwipePage,
 } from '@/lib/dates';
 import { activeTools } from '@/lib/prefs';
+import { useTabBarInset } from '@/lib/useTabBarInset';
 
 export default function TodayScreen() {
   const insets = useSafeAreaInsets();
@@ -229,6 +230,8 @@ function DayBody({
   tools: ToolId[];
 }) {
   const { updates, status, error, refreshing, retry, refresh } = useUpdates();
+  const tabBarInset = useTabBarInset();
+  const bottomPad = spacing.xl + tabBarInset;
   const selection = useMemo(
     () => selectDay(updates, iso, { roles, pickedTools: tools }),
     [iso, roles, tools, updates]
@@ -253,7 +256,7 @@ function DayBody({
     return (
       <ScrollView
         style={styles.fill}
-        contentContainerStyle={styles.shortContent}
+        contentContainerStyle={[styles.shortContent, { paddingBottom: bottomPad }]}
         refreshControl={refreshControl}
         nestedScrollEnabled
       >
@@ -276,7 +279,7 @@ function DayBody({
     return (
       <ScrollView
         style={styles.fill}
-        contentContainerStyle={styles.shortContent}
+        contentContainerStyle={[styles.shortContent, { paddingBottom: bottomPad }]}
         refreshControl={refreshControl}
         nestedScrollEnabled
       >
@@ -309,7 +312,7 @@ function DayBody({
   return (
     <ScrollView
       style={styles.fill}
-      contentContainerStyle={styles.dayContent}
+      contentContainerStyle={[styles.dayContent, { paddingBottom: bottomPad }]}
       refreshControl={refreshControl}
       nestedScrollEnabled
       showsVerticalScrollIndicator={false}
@@ -369,10 +372,8 @@ const styles = StyleSheet.create({
   },
   shortContent: {
     flexGrow: 1,
-    paddingBottom: spacing.xl,
   },
   dayContent: {
-    paddingBottom: spacing.xl,
     paddingHorizontal: spacing.lg,
   },
   page: {
