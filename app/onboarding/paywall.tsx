@@ -3,17 +3,20 @@ import { router } from 'expo-router';
 import { PaywallView } from '@/components/PaywallView';
 import { usePrefs } from '@/context/PrefsProvider';
 import type { ToolId } from '@/data/types';
+import { useEntitlement } from '@/lib/useEntitlement';
 
 export default function PaywallScreen() {
   const { prefs, setPrefs } = usePrefs();
+  const { setPro } = useEntitlement();
 
   const finishTrial = () => {
-    setPrefs({ isPro: true });
+    setPro(true);
     router.replace('/(tabs)/today');
   };
 
   const finishFree = (trackedTool: ToolId) => {
-    setPrefs({ isPro: false, trackedTool });
+    setPro(false);
+    setPrefs({ trackedTool });
     router.replace('/(tabs)/today');
   };
 

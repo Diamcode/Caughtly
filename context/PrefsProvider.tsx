@@ -9,6 +9,8 @@ import {
   type ReactNode,
 } from 'react';
 
+import { prefsWithoutPro } from '@/lib/entitlement';
+import { loadEntitlement } from '@/lib/useEntitlement';
 import {
   DEFAULT_PREFS,
   mergePrefs,
@@ -30,25 +32,26 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let cancelled = false;
-    AsyncStorage.getItem(PREFS_STORAGE_KEY).then((raw) => {
+    (async () => {
+      await loadEntitlement();
+      const raw = await AsyncStorage.getItem(PREFS_STORAGE_KEY);
       if (cancelled || !raw) return;
       try {
         const parsed: unknown = JSON.parse(raw);
         const next = normalizePrefs(parsed);
-        if (
-          !next.isPro &&
-          (next.trackedTool == null || !next.tools.includes(next.trackedTool))
-        ) {
+        if (next.trackedTool == null || !next.tools.includes(next.trackedTool)) {
           next.trackedTool = next.tools[0] ?? null;
         }
-        setPrefsState(next);
-        if (prefsStorageNeedsRewrite(parsed, next)) {
-          void AsyncStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(next));
+        const stored = { ...prefsWithoutPro(next), isPro: false };
+        if (!cancelled) setPrefsState(stored);
+        const dropPro = isRecord(parsed) && 'isPro' in parsed;
+        if (dropPro || prefsStorageNeedsRewrite(parsed, next)) {
+          await AsyncStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(prefsWithoutPro(stored)));
         }
       } catch {
         // Keep defaults if storage is corrupt.
       }
-    });
+    })();
     return () => {
       cancelled = true;
     };
@@ -56,8 +59,8 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
 
   const setPrefs = useCallback((patch: Partial<Prefs>) => {
     setPrefsState((current) => {
-      const next = mergePrefs(current, patch);
-      void AsyncStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(next));
+      const next = { ...prefsWithoutPro(mergePrefs(current, patch)), isPro: false };
+      void AsyncStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(prefsWithoutPro(next)));
       return next;
     });
   }, []);
@@ -73,4 +76,8 @@ export function usePrefs() {
     throw new Error('usePrefs must be used inside PrefsProvider');
   }
   return ctx;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
 }

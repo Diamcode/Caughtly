@@ -21,7 +21,7 @@ function prefs(patch: Partial<Prefs> = {}): Prefs {
 describe('briefingPrefsChanged', () => {
   it('prompts when the role set changes', () => {
     assert.equal(
-      briefingPrefsChanged(DEFAULT_PREFS, prefs({ roles: ['engineer'] })),
+      briefingPrefsChanged(DEFAULT_PREFS, prefs({ roles: ['engineer'] }), false),
       true
     );
   });
@@ -29,34 +29,34 @@ describe('briefingPrefsChanged', () => {
   it('stays quiet when only the role order changes', () => {
     const before = prefs({ roles: ['designer', 'engineer'] });
     const after = prefs({ roles: ['engineer', 'designer'] });
-    assert.equal(briefingPrefsChanged(before, after), false);
+    assert.equal(briefingPrefsChanged(before, after, false), false);
   });
 
   it('stays quiet when prefs are identical', () => {
-    assert.equal(briefingPrefsChanged(DEFAULT_PREFS, prefs()), false);
+    assert.equal(briefingPrefsChanged(DEFAULT_PREFS, prefs(), false), false);
   });
 
   it('prompts when the tracked tool changes', () => {
     assert.equal(
-      briefingPrefsChanged(DEFAULT_PREFS, prefs({ trackedTool: 'chatgpt' })),
+      briefingPrefsChanged(DEFAULT_PREFS, prefs({ trackedTool: 'chatgpt' }), false),
       true
     );
   });
 
-  it('prompts when turning Pro widens the tracked set', () => {
+  it('ignores a leftover isPro field on prefs', () => {
     assert.equal(
-      briefingPrefsChanged(DEFAULT_PREFS, prefs({ isPro: true })),
-      true
+      briefingPrefsChanged(DEFAULT_PREFS, prefs({ isPro: true }), false),
+      false
     );
   });
 
   it('ignores catch-up time and notification changes', () => {
     assert.equal(
-      briefingPrefsChanged(DEFAULT_PREFS, prefs({ catchUpTime: '10:00' })),
+      briefingPrefsChanged(DEFAULT_PREFS, prefs({ catchUpTime: '10:00' }), false),
       false
     );
     assert.equal(
-      briefingPrefsChanged(DEFAULT_PREFS, prefs({ notifications: true })),
+      briefingPrefsChanged(DEFAULT_PREFS, prefs({ notifications: true }), false),
       false
     );
   });
@@ -72,7 +72,7 @@ describe('briefingPrefsChanged', () => {
       tools: ['linear', 'figma'],
       trackedTool: 'figma',
     });
-    assert.equal(briefingPrefsChanged(before, after), false);
+    assert.equal(briefingPrefsChanged(before, after, true), false);
   });
 });
 
@@ -157,14 +157,14 @@ describe('normalizePrefs', () => {
 
 describe('activeTools', () => {
   it('tracks one tool on Free and every saved tool on Pro', () => {
-    assert.deepEqual(activeTools(DEFAULT_PREFS), ['figma']);
+    assert.deepEqual(activeTools(DEFAULT_PREFS, false), ['figma']);
     assert.deepEqual(
       activeTools(
         prefs({
-          isPro: true,
           tools: ['figma', 'linear'] satisfies ToolId[],
           trackedTool: 'figma',
-        })
+        }),
+        true
       ),
       ['figma', 'linear']
     );
@@ -186,7 +186,7 @@ describe('tool draft', () => {
 
   it('does not add a second free tool', () => {
     const draft = toolDraftFromPrefs(free);
-    assert.deepEqual(applyToolTap(free, draft, 'linear'), {
+    assert.deepEqual(applyToolTap(free, draft, 'linear', false), {
       action: 'paywall',
       pendingTool: 'linear',
     });
@@ -195,12 +195,12 @@ describe('tool draft', () => {
 
   it('does not toggle a locked free tool', () => {
     const draft = toolDraftFromPrefs(free);
-    assert.deepEqual(applyToolTap(free, draft, 'chatgpt'), { action: 'paywall' });
+    assert.deepEqual(applyToolTap(free, draft, 'chatgpt', false), { action: 'paywall' });
     assert.equal(sameToolDraft(free, draft), true);
   });
 
   it('promotes the next saved tool when the active one is unchecked', () => {
-    const next = applyToolTap(free, toolDraftFromPrefs(free), 'figma');
+    const next = applyToolTap(free, toolDraftFromPrefs(free), 'figma', false);
     assert.deepEqual(next, {
       action: 'update',
       draft: { tools: ['chatgpt'], trackedTool: 'chatgpt' },
@@ -215,7 +215,7 @@ describe('tool draft', () => {
       tools: ['figma'] satisfies ToolId[],
       trackedTool: 'figma',
     });
-    assert.deepEqual(applyToolTap(only, toolDraftFromPrefs(only), 'figma'), {
+    assert.deepEqual(applyToolTap(only, toolDraftFromPrefs(only), 'figma', false), {
       action: 'update',
       draft: { tools: [], trackedTool: null },
     });
@@ -227,7 +227,7 @@ describe('tool draft', () => {
       tools: ['figma'] satisfies ToolId[],
       trackedTool: 'figma',
     });
-    assert.deepEqual(applyToolTap(pro, toolDraftFromPrefs(pro), 'linear'), {
+    assert.deepEqual(applyToolTap(pro, toolDraftFromPrefs(pro), 'linear', true), {
       action: 'update',
       draft: { tools: ['figma', 'linear'], trackedTool: 'figma' },
     });
