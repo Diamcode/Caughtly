@@ -84,7 +84,7 @@ const styles = StyleSheet.create({
   },
   rowSelected: {
     backgroundColor: colors.lavender,
-    borderColor: colors.accentSoft,
+    borderColor: colors.accent,
   },
   rowDisabled: {
     opacity: 0.4,

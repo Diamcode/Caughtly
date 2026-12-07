@@ -1,8 +1,7 @@
 import { useEffect } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 
-import { Capybara } from '@/components/Mascot/Capybara';
 import { Screen } from '@/components/Screen';
 import { colors, spacing, typography } from '@/constants/theme';
 
@@ -17,8 +16,8 @@ export default function BuildingScreen() {
   return (
     <Screen scroll={false}>
       <View style={styles.center}>
-        <Capybara mood="chill" size={220} />
         <Text style={styles.copy}>Building your briefing…</Text>
+        <ActivityIndicator color={colors.foreground} />
       </View>
     </Screen>
   );

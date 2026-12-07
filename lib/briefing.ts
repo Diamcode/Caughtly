@@ -186,6 +186,48 @@ function uniqueRoles(ids: Role[]): Role[] {
   return unique;
 }
 
+const QUIET_AUDIENCE: Record<Role, string> = {
+  designer: 'designers',
+  engineer: 'engineers',
+  product: 'product',
+  founder: 'founders',
+  marketing: 'marketing',
+  other: 'you',
+};
+
+const WORTH_FIELD: Record<Role, string | null> = {
+  designer: 'design',
+  engineer: 'engineering',
+  product: 'product',
+  founder: 'business',
+  marketing: 'marketing',
+  other: null,
+};
+
+/** Shown under the capybara when the top briefing is empty. */
+export function quietDayLine(roles: Role[]): string {
+  const unique = uniqueRoles(roles);
+  if (unique.length === 1 && unique[0] === 'other') {
+    return 'Nothing in your top briefing.';
+  }
+  if (unique.length !== 1) {
+    return 'Quiet day for you. Nothing big changed in your tools.';
+  }
+  return `Quiet day for ${QUIET_AUDIENCE[unique[0]]}. Nothing big changed in your tools.`;
+}
+
+/** Worth knowing heading. Other is omitted. Founder is business. */
+export function worthKnowingTitle(roles: Role[]): string {
+  const fields: string[] = [];
+  for (const role of uniqueRoles(roles)) {
+    const field = WORTH_FIELD[role];
+    if (field && !fields.includes(field)) fields.push(field);
+  }
+  if (fields.length === 0) return 'Worth knowing';
+  if (fields.length === 1) return `Worth knowing outside ${fields[0]}`;
+  return `Worth knowing outside ${fields[0]} & ${fields[1]}`;
+}
+
 function uniqueTools(ids: ToolId[]): ToolId[] {
   const seen = new Set<ToolId>();
   const unique: ToolId[] = [];
