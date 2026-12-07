@@ -1,12 +1,14 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { LayoutAnimation, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
+import { SymbolView } from 'expo-symbols';
 
 import { BriefingCard } from '@/components/BriefingListRow';
 import { UpdateCard } from '@/components/UpdateCard';
 import { colors, spacing, typography } from '@/constants/theme';
 import { useBriefingUi } from '@/context/BriefingUiProvider';
 import type { Role, Update } from '@/data/types';
-import type { DaySelection } from '@/lib/briefing';
+import { worthKnowingTitle, type DaySelection } from '@/lib/briefing';
 
 type Variant = 'today' | 'calendar';
 
@@ -18,8 +20,13 @@ type DayBriefingProps = {
 };
 
 export function DayBriefing({ iso, roles, selection, variant }: DayBriefingProps) {
+  const [worthOpen, setWorthOpen] = useState(true);
   const open = (id: string) => {
     router.push({ pathname: '/update/[id]', params: { id } });
+  };
+  const toggleWorth = () => {
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    setWorthOpen((open) => !open);
   };
 
   return (
@@ -50,13 +57,33 @@ export function DayBriefing({ iso, roles, selection, variant }: DayBriefingProps
 
       {selection.worthKnowing ? (
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Worth knowing</Text>
-          <Card
-            update={selection.worthKnowing}
-            variant={variant}
-            roles={roles}
-            onOpen={open}
-          />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ expanded: worthOpen }}
+            accessibilityLabel={worthKnowingTitle(roles)}
+            onPress={toggleWorth}
+            style={({ pressed }) => [styles.worthHeader, pressed && styles.pressed]}
+          >
+            <Text style={styles.sectionTitle}>{worthKnowingTitle(roles)}</Text>
+            <SymbolView
+              name={{
+                ios: worthOpen ? 'chevron.up' : 'chevron.down',
+                android: worthOpen ? 'expand_less' : 'expand_more',
+                web: worthOpen ? 'expand_less' : 'expand_more',
+              }}
+              size={18}
+              tintColor={colors.foreground}
+              weight="semibold"
+            />
+          </Pressable>
+          {worthOpen ? (
+            <Card
+              update={selection.worthKnowing}
+              variant={variant}
+              roles={roles}
+              onOpen={open}
+            />
+          ) : null}
         </View>
       ) : null}
     </View>
@@ -153,6 +180,12 @@ const styles = StyleSheet.create({
   sectionTitle: {
     ...typography.heading,
     color: colors.foreground,
+    flex: 1,
+  },
+  worthHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
   },
   showAll: {
     alignSelf: 'stretch',

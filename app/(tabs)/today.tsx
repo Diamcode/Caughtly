@@ -29,8 +29,7 @@ import {
   typography,
 } from '@/constants/theme';
 import type { Role, ToolId } from '@/data/types';
-import { roleLabel } from '@/data/updates';
-import { selectDay } from '@/lib/briefing';
+import { quietDayLine, selectDay } from '@/lib/briefing';
 import {
   buildSwipePages,
   todayIso,
@@ -329,34 +328,13 @@ function DayBody({
             </Text>
           </View>
         ) : (
-          <Text style={styles.heroCentered}>{heroLine(roles, 0)}</Text>
+          <Text style={styles.heroCentered}>{quietDayLine(roles)}</Text>
         )}
       </View>
 
       <DayBriefing iso={iso} roles={roles} selection={selection} variant="today" />
     </ScrollView>
   );
-}
-
-function heroLine(roles: Role[], mainCount: number): string {
-  if (mainCount === 0) {
-    if (roles.length === 1 && roles[0] === 'other') return 'Nothing in your top briefing.';
-    if (roles.length === 1) {
-      return `Nothing aimed at ${aimedAt(roles[0])} in your tools.`;
-    }
-    return 'Nothing aimed at you in your tools.';
-  }
-  if (mainCount === 1) return '1 thing changed for you';
-  return `${mainCount} things changed for you`;
-}
-
-function aimedAt(role: Role): string {
-  if (role === 'designer') return 'designers';
-  if (role === 'engineer') return 'engineers';
-  if (role === 'founder') return 'founders';
-  if (role === 'marketing') return 'marketing and content';
-  if (role === 'product') return 'product';
-  return roleLabel(role).toLowerCase();
 }
 
 const styles = StyleSheet.create({

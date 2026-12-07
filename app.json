@@ -31,13 +31,14 @@
         {
           "image": "./assets/images/splash-icon.png",
           "resizeMode": "contain",
-          "backgroundColor": "#F7F5F0"
+          "backgroundColor": "#D29049"
         }
       ],
       "expo-font",
       "expo-audio",
       "expo-image",
-      "expo-notifications"
+      "expo-notifications",
+      "@react-native-community/datetimepicker"
     ],
     "experiments": {
       "typedRoutes": true

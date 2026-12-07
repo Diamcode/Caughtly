@@ -1,6 +1,5 @@
 /**
- * Calm pastel system — cream canvas, lilac accents, soft mist.
- * Tuned to be clearly distinct from the earlier warm-ochre pass.
+ * Cream canvas with a caramel accent from the onboarding frames.
  */
 export const colors = {
   background: '#F7F5F0',
@@ -10,10 +9,10 @@ export const colors = {
   mutedForeground: '#8A857C',
   border: '#E5E1DA',
   card: '#FFFFFF',
-  accent: '#6E5B9A',
-  accentSoft: '#EBE4FF',
+  accent: '#D29049',
+  accentSoft: '#EDD9C1',
   accentForeground: '#FFFFFF',
-  lavender: '#EBE4FF',
+  lavender: '#EDD9C1',
   blush: '#FFE8EF',
   mist: '#E8F1F8',
   sage: '#E8F3EA',
@@ -97,14 +96,14 @@ export const radius = {
 
 export const shadow = {
   soft: {
-    shadowColor: '#8A7E9A',
+    shadowColor: '#8C6844',
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.08,
     shadowRadius: 18,
     elevation: 3,
   },
   pill: {
-    shadowColor: '#8A7E9A',
+    shadowColor: '#8C6844',
     shadowOffset: { width: 0, height: 10 },
     shadowOpacity: 0.12,
     shadowRadius: 24,

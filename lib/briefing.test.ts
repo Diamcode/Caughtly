@@ -7,8 +7,10 @@ import {
   dayHasCards,
   forYouLine,
   nextInBriefing,
+  quietDayLine,
   selectDay,
   visibleOrder,
+  worthKnowingTitle,
 } from './briefing.ts';
 
 const DATE = '2026-12-05';
@@ -485,6 +487,38 @@ describe('selectDay', () => {
     assert.deepEqual(selection.more, []);
     assert.equal(selection.worthKnowing, null);
     assert.equal(dayHasCards(selection), false);
+  });
+});
+
+describe('quiet day and worth knowing copy', () => {
+  it('names one role and stays general for two', () => {
+    assert.equal(
+      quietDayLine(['designer']),
+      'Quiet day for designers. Nothing big changed in your tools.'
+    );
+    assert.equal(
+      quietDayLine(['founder']),
+      'Quiet day for founders. Nothing big changed in your tools.'
+    );
+    assert.equal(
+      quietDayLine(['designer', 'engineer']),
+      'Quiet day for you. Nothing big changed in your tools.'
+    );
+    assert.equal(quietDayLine(['other']), 'Nothing in your top briefing.');
+  });
+
+  it('maps fields and treats founder as business', () => {
+    assert.equal(worthKnowingTitle(['designer']), 'Worth knowing outside design');
+    assert.equal(
+      worthKnowingTitle(['designer', 'engineer']),
+      'Worth knowing outside design & engineering'
+    );
+    assert.equal(worthKnowingTitle(['founder']), 'Worth knowing outside business');
+    assert.equal(
+      worthKnowingTitle(['other', 'marketing']),
+      'Worth knowing outside marketing'
+    );
+    assert.equal(worthKnowingTitle(['other']), 'Worth knowing');
   });
 });
 

@@ -18,8 +18,8 @@ export default function RoleScreen() {
 
   return (
     <Screen
-      title="What do you do?"
-      subtitle="Pick up to 2"
+      title="What's your role?"
+      subtitle="We'll filter AI tool updates so they match how you work."
       edges={['left', 'right']}
       footer={
         <Button
@@ -86,7 +86,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.full,
     paddingVertical: spacing.sm,
     paddingHorizontal: spacing.md,
-    backgroundColor: colors.muted,
+    backgroundColor: 'transparent',
   },
   chipSelected: {
     backgroundColor: colors.foreground,
