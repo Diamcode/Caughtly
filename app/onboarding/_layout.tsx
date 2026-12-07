@@ -22,6 +22,15 @@ export default function OnboardingLayout() {
         contentStyle: { backgroundColor: colors.background },
       }}
     >
+      <Stack.Screen
+        name="splash"
+        options={{
+          headerShown: false,
+          gestureEnabled: false,
+          animation: 'none',
+          contentStyle: { backgroundColor: colors.accent },
+        }}
+      />
       <Stack.Screen name="welcome" options={{ headerShown: false }} />
       <Stack.Screen name="role" options={progressOptions(1)} />
       <Stack.Screen name="tools" options={progressOptions(2)} />

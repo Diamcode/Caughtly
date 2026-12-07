@@ -9,7 +9,7 @@ export function MoreMenu() {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel="More"
-      onPress={() => router.replace('/onboarding/welcome')}
+      onPress={() => router.replace('/onboarding/splash')}
       style={({ pressed }) => [styles.gearBtn, pressed && styles.pressed]}
     >
       <SymbolView
