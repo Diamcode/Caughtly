@@ -57,4 +57,3 @@ export const xml = `<svg viewBox="-19 -15 252 190" fill="none" xmlns="http://www
 </g>
 </svg>
 `;
-export const vb = { w: 252, h: 190 } as const;
