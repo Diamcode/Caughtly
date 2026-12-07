@@ -10,9 +10,11 @@ import { spacing } from '@/constants/theme';
 import type { Role } from '@/data/types';
 import { confirmBriefingChange } from '@/lib/confirmBriefingChange';
 import { briefingPrefsChanged, MAX_ROLES, ROLE_OPTIONS } from '@/lib/prefs';
+import { useEntitlement } from '@/lib/useEntitlement';
 
 export default function EditRoleScreen() {
   const { prefs, setPrefs } = usePrefs();
+  const { isPro } = useEntitlement();
   const [draft, setDraft] = useState<Role[] | null>(null);
   const chosen = draft ?? prefs.roles;
 
@@ -25,7 +27,7 @@ export default function EditRoleScreen() {
       setPrefs({ roles: chosen });
       router.back();
     };
-    if (briefingPrefsChanged(prefs, { ...prefs, roles: chosen })) {
+    if (briefingPrefsChanged(prefs, { ...prefs, roles: chosen }, isPro)) {
       confirmBriefingChange(apply);
       return;
     }

@@ -13,6 +13,7 @@ import {
   typography,
 } from '@/constants/theme';
 import { usePrefs } from '@/context/PrefsProvider';
+import { useEntitlement } from '@/lib/useEntitlement';
 import { useUpdates } from '@/context/UpdatesProvider';
 import { firstUpdateIso } from '@/data/updates';
 import { dayHasCards, selectDay } from '@/lib/briefing';
@@ -36,14 +37,15 @@ export default function CalendarScreen() {
   });
   const [selectedIso, setSelectedIso] = useState(() => todayIso());
   const { prefs } = usePrefs();
+  const { isPro } = useEntitlement();
 
   const today = todayIso();
   const { updates, status, error, refreshing, retry, refresh } = useUpdates();
   const catalogLoading = updates.length === 0 && status === 'loading';
   const catalogError = updates.length === 0 && status === 'error';
   const followed = useMemo(
-    () => activeTools(prefs),
-    [prefs.isPro, prefs.tools, prefs.trackedTool]
+    () => activeTools(prefs, isPro),
+    [isPro, prefs.tools, prefs.trackedTool]
   );
   const daysWithUpdates = useMemo(() => {
     const dates = new Set<string>();

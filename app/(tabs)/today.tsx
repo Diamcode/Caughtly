@@ -37,12 +37,14 @@ import {
   type SwipePage,
 } from '@/lib/dates';
 import { activeTools } from '@/lib/prefs';
+import { useEntitlement } from '@/lib/useEntitlement';
 import { useTabBarInset } from '@/lib/useTabBarInset';
 
 export default function TodayScreen() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const { prefs } = usePrefs();
+  const { isPro } = useEntitlement();
   const pages = useMemo(() => buildSwipePages(), []);
   const todayIndex = todayPageIndex();
   const listRef = useRef<FlatList<SwipePage>>(null);
@@ -137,7 +139,7 @@ export default function TodayScreen() {
 
     return (
       <View style={pageStyle}>
-        <DayBody iso={item.iso} roles={prefs.roles} tools={activeTools(prefs)} />
+        <DayBody iso={item.iso} roles={prefs.roles} tools={activeTools(prefs, isPro)} />
       </View>
     );
   };

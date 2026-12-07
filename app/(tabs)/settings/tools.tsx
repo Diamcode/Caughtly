@@ -8,6 +8,7 @@ import { SelectableRow } from '@/components/SelectableRow';
 import { TOOL_CATALOG } from '@/constants/tools';
 import { spacing } from '@/constants/theme';
 import { usePrefs } from '@/context/PrefsProvider';
+import { useEntitlement } from '@/lib/useEntitlement';
 import type { ToolId } from '@/data/types';
 import { confirmBriefingChange } from '@/lib/confirmBriefingChange';
 import {
@@ -21,7 +22,8 @@ import {
 
 export default function EditToolsScreen() {
   const { prefs, setPrefs } = usePrefs();
-  const savedStamp = `${prefs.isPro}:${prefs.trackedTool ?? ''}:${prefs.tools.join('\0')}`;
+  const { isPro } = useEntitlement();
+  const savedStamp = `${isPro}:${prefs.trackedTool ?? ''}:${prefs.tools.join('\0')}`;
   const [stamp, setStamp] = useState(savedStamp);
   const [draft, setDraft] = useState<ToolDraft>(() => toolDraftFromPrefs(prefs));
   if (stamp !== savedStamp) {
@@ -30,7 +32,7 @@ export default function EditToolsScreen() {
   }
   const shown = stamp === savedStamp ? draft : toolDraftFromPrefs(prefs);
   const view = { ...prefs, tools: shown.tools, trackedTool: shown.trackedTool };
-  const tracked = activeTools(view);
+  const tracked = activeTools(view, isPro);
   const unchanged = sameToolDraft(prefs, shown);
 
   const openPaywall = (pendingTool?: ToolId) => {
@@ -41,7 +43,7 @@ export default function EditToolsScreen() {
   };
 
   const toggle = (id: ToolId) => {
-    const result = applyToolTap(prefs, shown, id);
+    const result = applyToolTap(prefs, shown, id, isPro);
     if (result.action === 'paywall') {
       openPaywall(result.pendingTool);
       return;
@@ -66,7 +68,7 @@ export default function EditToolsScreen() {
     >
       <View style={styles.list}>
         {TOOL_CATALOG.map((tool) => {
-          const locked = isToolLocked(view, tool.id);
+          const locked = isToolLocked(view, tool.id, isPro);
           const selected = tracked.includes(tool.id);
           return (
             <SelectableRow

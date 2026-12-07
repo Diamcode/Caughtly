@@ -22,16 +22,18 @@ import {
   selectDay,
 } from '@/lib/briefing';
 import { activeTools } from '@/lib/prefs';
+import { useEntitlement } from '@/lib/useEntitlement';
 
 export default function UpdateDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { prefs } = usePrefs();
+  const { isPro } = useEntitlement();
   const { isExpanded } = useBriefingUi();
   const { updates, status, error, retry } = useUpdates();
   const roles = prefs.roles;
   const updateId = typeof id === 'string' ? id : '';
   const update = getUpdateById(updates, updateId);
-  const pickedTools = useMemo(() => activeTools(prefs), [prefs]);
+  const pickedTools = useMemo(() => activeTools(prefs, isPro), [isPro, prefs]);
 
   if (!update) {
     if (status === 'loading') {

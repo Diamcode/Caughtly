@@ -54,9 +54,9 @@ export function mergeTools(current: ToolId[], extra?: ToolId | null): ToolId[] {
 }
 
 /** Tools the briefing actually filters on — 1 on Free, all on Pro. */
-export function activeTools(prefs: Prefs): ToolId[] {
+export function activeTools(prefs: Prefs, isPro: boolean): ToolId[] {
   if (prefs.tools.length === 0) return [];
-  if (prefs.isPro) return prefs.tools;
+  if (isPro) return prefs.tools;
   if (prefs.trackedTool && prefs.tools.includes(prefs.trackedTool)) {
     return [prefs.trackedTool];
   }
@@ -64,10 +64,10 @@ export function activeTools(prefs: Prefs): ToolId[] {
 }
 
 /** True when the role set or the tracked-tool set would change the briefing. */
-export function briefingPrefsChanged(before: Prefs, after: Prefs): boolean {
+export function briefingPrefsChanged(before: Prefs, after: Prefs, isPro: boolean): boolean {
   if (!sameRoleSet(before.roles, after.roles)) return true;
-  const previous = activeTools(before);
-  const next = activeTools(after);
+  const previous = activeTools(before, isPro);
+  const next = activeTools(after, isPro);
   if (previous.length !== next.length) return true;
   const seen = new Set(previous);
   return next.some((id) => !seen.has(id));
@@ -106,9 +106,9 @@ export function mergePrefs(current: Prefs, patch: Partial<Prefs>): Prefs {
   return { ...current, ...patch };
 }
 
-export function isToolLocked(prefs: Prefs, id: ToolId): boolean {
-  if (prefs.isPro || !prefs.tools.includes(id)) return false;
-  return !activeTools(prefs).includes(id);
+export function isToolLocked(prefs: Prefs, id: ToolId, isPro: boolean): boolean {
+  if (isPro || !prefs.tools.includes(id)) return false;
+  return !activeTools(prefs, isPro).includes(id);
 }
 
 export type ToolDraft = {
@@ -140,11 +140,16 @@ export function sameToolDraft(prefs: Prefs, draft: ToolDraft): boolean {
  * One tap on Settings → Tools, applied to a local draft.
  * Free-plan locks and the second-tool paywall match the rules used before the draft.
  */
-export function applyToolTap(prefs: Prefs, draft: ToolDraft, id: ToolId): ToolDraftResult {
-  const view: Prefs = { ...prefs, tools: draft.tools, trackedTool: draft.trackedTool };
-  if (isToolLocked(view, id)) return { action: 'paywall' };
+export function applyToolTap(
+  prefs: Prefs,
+  draft: ToolDraft,
+  id: ToolId,
+  isPro: boolean,
+): ToolDraftResult {
+  const view: Prefs = { ...prefs, tools: draft.tools, trackedTool: draft.trackedTool, isPro };
+  if (isToolLocked(view, id, isPro)) return { action: 'paywall' };
 
-  const tracked = activeTools(view);
+  const tracked = activeTools(view, isPro);
   if (tracked.includes(id)) {
     const tools = draft.tools.filter((tool) => tool !== id);
     const stillTracked = draft.trackedTool != null && tools.includes(draft.trackedTool);
@@ -157,12 +162,12 @@ export function applyToolTap(prefs: Prefs, draft: ToolDraft, id: ToolId): ToolDr
     };
   }
 
-  if (view.isPro || tracked.length === 0) {
+  if (isPro || tracked.length === 0) {
     return {
       action: 'update',
       draft: {
         tools: [...draft.tools, id],
-        trackedTool: view.isPro ? draft.trackedTool : id,
+        trackedTool: isPro ? draft.trackedTool : id,
       },
     };
   }

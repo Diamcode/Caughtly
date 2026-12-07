@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 
@@ -14,9 +14,11 @@ import {
 } from '@/constants/theme';
 import { rolesLabel } from '@/data/updates';
 import { activeTools, catchUpTimeLabel, toolNames } from '@/lib/prefs';
+import { useEntitlement } from '@/lib/useEntitlement';
 
 export default function SettingsScreen() {
   const { prefs } = usePrefs();
+  const { isPro, setPro } = useEntitlement();
 
   return (
     <Screen tabClearance>
@@ -40,7 +42,7 @@ export default function SettingsScreen() {
             <Text style={styles.statLabel}>UPDATES THIS WEEK</Text>
           </View>
           <View style={[styles.stat, { backgroundColor: colors.mist }]}>
-            <Text style={styles.statValue}>{activeTools(prefs).length}</Text>
+            <Text style={styles.statValue}>{activeTools(prefs, isPro).length}</Text>
             <Text style={styles.statLabel}>TOOLS FOLLOWED</Text>
           </View>
         </View>
@@ -65,9 +67,22 @@ export default function SettingsScreen() {
         <PrefRow
           label="Notifications"
           value={prefs.notifications ? 'On' : 'Off'}
-          last
+          last={!__DEV__}
           onPress={() => router.push('/settings/notifications')}
         />
+        {__DEV__ ? (
+          <View style={styles.prefRow}>
+            <View style={styles.prefCopy}>
+              <Text style={styles.prefLabel}>Test Pro</Text>
+              <Text style={styles.prefValue}>{isPro ? 'On' : 'Off'}</Text>
+            </View>
+            <Switch
+              accessibilityLabel="Test Pro"
+              value={isPro}
+              onValueChange={setPro}
+            />
+          </View>
+        ) : null}
       </View>
     </Screen>
   );

@@ -12,6 +12,7 @@ import 'react-native-reanimated';
 
 import { BriefingUiProvider } from '@/context/BriefingUiProvider';
 import { PrefsProvider } from '@/context/PrefsProvider';
+import { EntitlementProvider } from '@/lib/useEntitlement';
 import { UpdatesProvider } from '@/context/UpdatesProvider';
 import { colors } from '@/constants/theme';
 
@@ -44,6 +45,7 @@ export default function RootLayout() {
   }
 
   return (
+    <EntitlementProvider>
     <PrefsProvider>
       <UpdatesProvider>
         <BriefingUiProvider>
@@ -73,5 +75,6 @@ export default function RootLayout() {
         </BriefingUiProvider>
       </UpdatesProvider>
     </PrefsProvider>
+    </EntitlementProvider>
   );
 }
