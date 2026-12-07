@@ -1,7 +1,8 @@
 import { useEffect } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 
+import { LoadingIndicator } from '@/components/LoadingIndicator';
 import { Screen } from '@/components/Screen';
 import { colors, spacing, typography } from '@/constants/theme';
 
@@ -17,7 +18,7 @@ export default function BuildingScreen() {
     <Screen scroll={false}>
       <View style={styles.center}>
         <Text style={styles.copy}>Building your briefing…</Text>
-        <ActivityIndicator color={colors.foreground} />
+        <LoadingIndicator />
       </View>
     </Screen>
   );

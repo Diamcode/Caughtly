@@ -13,7 +13,7 @@ export function MoreMenu() {
         <Button
           label="Replay onboarding"
           systemImage="arrow.counterclockwise"
-          onPress={() => router.replace('/onboarding/welcome')}
+          onPress={() => router.replace('/onboarding/splash')}
         />
       </Menu>
     </Host>
