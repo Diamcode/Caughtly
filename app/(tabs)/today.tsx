@@ -1,3 +1,5 @@
+import * as Haptics from 'expo-haptics';
+import { router } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
@@ -10,24 +12,22 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import * as Haptics from 'expo-haptics';
 
 import { Button } from '@/components/Button';
-import { DayBriefing, MoreUpdates } from '@/components/DayBriefing';
 import { DateJumpMenu } from '@/components/DateJumpMenu';
+import { DayBriefing, MoreUpdates } from '@/components/DayBriefing';
 import { GlassChevronButton } from '@/components/GlassChevronButton';
 import { Capybara } from '@/components/Mascot/Capybara';
 import { OutlinedNumeral } from '@/components/OutlinedNumeral';
-import { usePrefs } from '@/context/PrefsProvider';
-import { useUpdates } from '@/context/UpdatesProvider';
 import {
   colors,
   fonts,
   spacing,
   typography,
 } from '@/constants/theme';
+import { usePrefs } from '@/context/PrefsProvider';
+import { useUpdates } from '@/context/UpdatesProvider';
 import type { Role, ToolId } from '@/data/types';
 import { quietDayLine, selectDay } from '@/lib/briefing';
 import {
@@ -120,11 +120,18 @@ export default function TodayScreen() {
         <View style={pageStyle}>
           <View style={styles.quietWrap}>
             <View style={styles.mascotQuiet}>
-              <Capybara mood="chill" size={160} />
+              <Capybara mood="chill" size={200} seed="archive" />
             </View>
-            <Text style={styles.heroCentered}>That’s as far as Today goes.</Text>
+            <Text style={styles.heroCentered}>That was all for this week.</Text>
             <Text style={styles.quietSub}>
-              Want an older briefing? Pick a day in Calendar.
+              Want an older briefing? Pick a day in{' '}
+              <Text
+                accessibilityRole="link"
+                
+              >
+                Calendar
+              </Text>
+              .
             </Text>
             <View style={styles.archiveCta}>
               <Button
@@ -147,12 +154,16 @@ export default function TodayScreen() {
   return (
     <View style={[styles.root, { paddingTop: insets.top + spacing.md }]}>
       <View style={styles.dateHeader}>
-        <GlassChevronButton
-          direction="left"
-          disabled={atStart}
-          accessibilityLabel="Previous day"
-          onPress={() => goTo(pageIndexRef.current - 1)}
-        />
+        {page.kind === 'archive' ? (
+          <View style={styles.headerChevronSlot} />
+        ) : (
+          <GlassChevronButton
+            direction="left"
+            disabled={atStart}
+            accessibilityLabel="Previous day"
+            onPress={() => goTo(pageIndexRef.current - 1)}
+          />
+        )}
         <DateJumpMenu
           pages={pages}
           currentKey={page.key}
@@ -180,12 +191,16 @@ export default function TodayScreen() {
             )}
           </View>
         </DateJumpMenu>
-        <GlassChevronButton
-          direction="right"
-          disabled={atEnd}
-          accessibilityLabel="Next day"
-          onPress={() => goTo(pageIndexRef.current + 1)}
-        />
+        {pageIndex === todayIndex ? (
+          <View style={styles.headerChevronSlot} />
+        ) : (
+          <GlassChevronButton
+            direction="right"
+            disabled={atEnd}
+            accessibilityLabel="Next day"
+            onPress={() => goTo(pageIndexRef.current + 1)}
+          />
+        )}
       </View>
 
       <FlatList
@@ -286,13 +301,21 @@ function DayBody({
       >
         <View style={styles.quietWrap}>
           <View style={styles.mascotQuiet}>
-            <Capybara mood="chill" size={200} />
+            <Capybara mood="chill" size={200} seed={iso} />
           </View>
           <Text style={styles.heroCentered}>
             {isToday ? 'Nothing new today.' : 'Nothing new this day.'}
           </Text>
           <Text style={styles.quietSub}>
-            {isToday ? 'Go touch grass' : 'Try another day, or pick one in Calendar.'}
+            {isToday ? 'Go touch grass, or pick a day in ' : 'Try another day, or pick one in '}
+            <Text
+              accessibilityRole="link"
+              onPress={() => router.navigate('/calendar')}
+              style={styles.calendarLink}
+            >
+              Calendar
+            </Text>
+            .
           </Text>
           {selection.more.length > 0 ? (
             <MoreUpdates
@@ -319,9 +342,6 @@ function DayBody({
       showsVerticalScrollIndicator={false}
     >
       <View style={styles.mascotBlock}>
-        <View style={styles.mascotWorking}>
-          <Capybara mood="working" size={120} />
-        </View>
         {mainCount > 0 ? (
           <View style={styles.heroCount}>
             <OutlinedNumeral value={String(mainCount)} />
@@ -366,6 +386,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     marginBottom: spacing.sm,
   },
+  headerChevronSlot: {
+    width: 44,
+    height: 44,
+  },
   dateCenter: {
     alignItems: 'center',
     gap: 4,
@@ -394,10 +418,6 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     overflow: 'visible',
   },
-  mascotWorking: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   mascotQuiet: {
     alignItems: 'center',
     justifyContent: 'center',
@@ -422,6 +442,11 @@ const styles = StyleSheet.create({
     color: colors.mutedForeground,
     marginTop: spacing.sm,
     textAlign: 'center',
+  },
+  calendarLink: {
+    ...typography.body,
+    color: colors.foreground,
+    textDecorationLine: 'underline',
   },
   archiveCta: {
     marginTop: spacing.lg,
