@@ -1,5 +1,5 @@
 import * as Haptics from 'expo-haptics';
-import { router } from 'expo-router';
+import { router, useIsFocused } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
@@ -42,6 +42,7 @@ import { useTabBarInset } from '@/lib/useTabBarInset';
 
 export default function TodayScreen() {
   const insets = useSafeAreaInsets();
+  const isFocused = useIsFocused();
   const { width } = useWindowDimensions();
   const { prefs } = usePrefs();
   const { isPro } = useEntitlement();
@@ -114,24 +115,18 @@ export default function TodayScreen() {
     pagerHeight > 0 ? { height: pagerHeight } : null,
   ];
 
-  const renderPage = ({ item }: { item: SwipePage }) => {
+  const renderPage = ({ item, index }: { item: SwipePage; index: number }) => {
+    const active = isFocused && index === pageIndex;
     if (item.kind === 'archive') {
       return (
         <View style={pageStyle}>
           <View style={styles.quietWrap}>
             <View style={styles.mascotQuiet}>
-              <Capybara mood="chill" size={200} seed="archive" />
+              <Capybara mood="chill" size={200} seed="archive" active={active} />
             </View>
             <Text style={styles.heroCentered}>That was all for this week.</Text>
             <Text style={styles.quietSub}>
-              Want an older briefing? Pick a day in{' '}
-              <Text
-                accessibilityRole="link"
-                
-              >
-                Calendar
-              </Text>
-              .
+              Want an older briefing? Pick a day in <CalendarLink />.
             </Text>
             <View style={styles.archiveCta}>
               <Button
@@ -146,7 +141,12 @@ export default function TodayScreen() {
 
     return (
       <View style={pageStyle}>
-        <DayBody iso={item.iso} roles={prefs.roles} tools={activeTools(prefs, isPro)} />
+        <DayBody
+          iso={item.iso}
+          roles={prefs.roles}
+          tools={activeTools(prefs, isPro)}
+          active={active}
+        />
       </View>
     );
   };
@@ -227,6 +227,7 @@ export default function TodayScreen() {
           });
         }}
         style={styles.pager}
+        extraData={isFocused ? pageIndex : -1}
         onLayout={(event) => {
           const next = Math.round(event.nativeEvent.layout.height);
           setPagerHeight((current) => (current === next ? current : next));
@@ -236,14 +237,28 @@ export default function TodayScreen() {
   );
 }
 
+function CalendarLink() {
+  return (
+    <Text
+      accessibilityRole="link"
+      onPress={() => router.navigate('/calendar')}
+      style={styles.calendarLink}
+    >
+      Calendar
+    </Text>
+  );
+}
+
 function DayBody({
   iso,
   roles,
   tools,
+  active,
 }: {
   iso: string;
   roles: Role[];
   tools: ToolId[];
+  active: boolean;
 }) {
   const { updates, status, error, refreshing, retry, refresh } = useUpdates();
   const tabBarInset = useTabBarInset();
@@ -301,20 +316,14 @@ function DayBody({
       >
         <View style={styles.quietWrap}>
           <View style={styles.mascotQuiet}>
-            <Capybara mood="chill" size={200} seed={iso} />
+            <Capybara mood="chill" size={200} seed={iso} active={active} />
           </View>
           <Text style={styles.heroCentered}>
             {isToday ? 'Nothing new today.' : 'Nothing new this day.'}
           </Text>
           <Text style={styles.quietSub}>
             {isToday ? 'Go touch grass, or pick a day in ' : 'Try another day, or pick one in '}
-            <Text
-              accessibilityRole="link"
-              onPress={() => router.navigate('/calendar')}
-              style={styles.calendarLink}
-            >
-              Calendar
-            </Text>
+            <CalendarLink />
             .
           </Text>
           {selection.more.length > 0 ? (
