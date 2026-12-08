@@ -1,15 +1,12 @@
 import type { Impact, Role, ToolId, Update } from '../data/types';
 
-/** Main briefing length for every plan. Overflow joins the collapsed line. */
-export const BRIEFING_CAP = 8;
-
 export const RELEVANCE_MIN = 40;
 
 export const WORTH_KNOWING_MIN = 80;
 
 export type DaySelection = {
   main: Update[];
-  /** Qualifying overflow, then every other picked-tool update that day. */
+  /** Picked-tool updates that do not qualify for the user's roles. */
   more: Update[];
   worthKnowing: Update | null;
 };
@@ -21,7 +18,6 @@ export type VisibleOptions = {
 export type SelectDayInput = {
   roles: Role[];
   pickedTools: ToolId[];
-  limit?: number;
 };
 
 export function dayHasCards(selection: DaySelection): boolean {
@@ -52,7 +48,6 @@ export function selectDay(
   isoDate: string,
   input: SelectDayInput
 ): DaySelection {
-  const limit = input.limit ?? BRIEFING_CAP;
   const roles = uniqueRoles(input.roles);
   const picked = uniqueTools(input.pickedTools);
   const empty: DaySelection = { main: [], more: [], worthKnowing: null };
@@ -68,8 +63,8 @@ export function selectDay(
   const rest = ordered.filter((update) => !qualifies(update, roles));
 
   return {
-    main: qualifiers.slice(0, limit),
-    more: [...qualifiers.slice(limit), ...rest],
+    main: qualifiers,
+    more: rest,
     worthKnowing: pickWorthKnowing(
       day.filter((update) => !pickedSet.has(update.toolId)),
       roles
@@ -77,7 +72,7 @@ export function selectDay(
   };
 }
 
-/** Overflow plus the untracked-tool card, shown under one accordion. */
+/** Non-qualifying picked-tool updates plus the untracked-tool card, shown under one accordion. */
 export function extraUpdates(selection: DaySelection): Update[] {
   if (selection.worthKnowing) return [...selection.more, selection.worthKnowing];
   return selection.more;

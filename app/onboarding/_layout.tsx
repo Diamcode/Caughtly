@@ -37,7 +37,6 @@ export default function OnboardingLayout() {
       <Stack.Screen name="catch-up" options={progressOptions(3)} />
       <Stack.Screen name="building" options={{ headerShown: false }} />
       <Stack.Screen name="preview" options={progressOptions(4)} />
-      <Stack.Screen name="paywall" options={{ title: '', headerTitle: () => null }} />
     </Stack>
   );
 }
