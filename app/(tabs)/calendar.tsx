@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
-import { Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/Button';
 import { DayBriefing, MoreUpdates } from '@/components/DayBriefing';
 import { GlassChevronButton } from '@/components/GlassChevronButton';
+import { LoadingIndicator } from '@/components/LoadingIndicator';
 import { Screen } from '@/components/Screen';
 import {
   colors,
@@ -82,22 +83,16 @@ export default function CalendarScreen() {
   const canGoBack = canRetreatMonth(cursor, earliestIso);
 
   return (
-    <Screen
-      refreshControl={
-        <RefreshControl
-          refreshing={refreshing}
-          onRefresh={refresh}
-          tintColor={colors.foreground}
-        />
-      }
-    >
+    <Screen refreshing={refreshing} onRefresh={refresh}>
       <Text style={styles.hero}>Calendar</Text>
       <Text style={styles.sub}>
         Look back anytime. Today is as far ahead as it goes.
       </Text>
 
       {catalogLoading ? (
-        <Text style={styles.status}>Loading updates…</Text>
+        <View style={styles.loading}>
+          <LoadingIndicator size={40} />
+        </View>
       ) : null}
       {catalogError ? (
         <View style={styles.empty}>
@@ -211,7 +206,6 @@ export default function CalendarScreen() {
                   roles={prefs.roles}
                   updates={selection.more}
                   variant="calendar"
-                  quiet
                 />
               ) : null}
             </View>
@@ -280,6 +274,10 @@ const styles = StyleSheet.create({
   status: {
     ...typography.body,
     color: colors.mutedForeground,
+  },
+  loading: {
+    alignItems: 'center',
+    paddingVertical: spacing.lg,
   },
   calCard: {
     backgroundColor: colors.card,

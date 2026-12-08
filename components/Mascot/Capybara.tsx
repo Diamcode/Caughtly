@@ -28,7 +28,7 @@ type CapybaraProps = {
   size?: number;
   /** Stable key so a given day keeps the same chill illustration. */
   seed?: string;
-  /** Sleep Zs and bath bubbles move only while this pose is the one on screen. */
+  /** Sleep Zs and bath bubbles move only while this pose is on screen. */
   active?: boolean;
 };
 

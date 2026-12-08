@@ -77,14 +77,19 @@ export function selectDay(
   };
 }
 
-/** Order the user can move through: main, expanded more, then worth knowing. */
+/** Overflow plus the untracked-tool card, shown under one accordion. */
+export function extraUpdates(selection: DaySelection): Update[] {
+  if (selection.worthKnowing) return [...selection.more, selection.worthKnowing];
+  return selection.more;
+}
+
+/** Order the user can move through: main, then extras when the accordion is open. */
 export function visibleOrder(
   selection: DaySelection,
   opts: VisibleOptions
 ): Update[] {
   const ordered: Update[] = [...selection.main];
-  if (opts.expanded) ordered.push(...selection.more);
-  if (selection.worthKnowing) ordered.push(selection.worthKnowing);
+  if (opts.expanded) ordered.push(...extraUpdates(selection));
   return ordered;
 }
 
@@ -216,16 +221,26 @@ export function quietDayLine(roles: Role[]): string {
   return `Quiet day for ${QUIET_AUDIENCE[unique[0]]}. Nothing big changed in your tools.`;
 }
 
-/** Worth knowing heading. Other is omitted. Founder is business. */
-export function worthKnowingTitle(roles: Role[]): string {
+function roleFields(roles: Role[]): string[] {
   const fields: string[] = [];
   for (const role of uniqueRoles(roles)) {
     const field = WORTH_FIELD[role];
     if (field && !fields.includes(field)) fields.push(field);
   }
-  if (fields.length === 0) return 'Worth knowing';
-  if (fields.length === 1) return `Worth knowing outside ${fields[0]}`;
-  return `Worth knowing outside ${fields[0]} & ${fields[1]}`;
+  return fields;
+}
+
+function outsideOf(roles: Role[]): string {
+  const fields = roleFields(roles);
+  if (fields.length === 0) return '';
+  if (fields.length === 1) return ` outside of ${fields[0]}`;
+  return ' outside of preferred fields';
+}
+
+/** Collapsed extras accordion. One field is named; two or more say preferred fields. */
+export function moreUpdatesTitle(count: number, roles: Role[]): string {
+  const noun = count === 1 ? 'other update' : 'other updates';
+  return `Show ${count} ${noun}${outsideOf(roles)}`;
 }
 
 function uniqueTools(ids: ToolId[]): ToolId[] {

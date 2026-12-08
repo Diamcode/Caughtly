@@ -7,6 +7,7 @@ import Animated, {
   useReducedMotion,
   useSharedValue,
   withRepeat,
+  withSequence,
   withTiming,
 } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
@@ -24,34 +25,62 @@ const STAR =
 type LoadingIndicatorProps = {
   size?: number;
   color?: string;
+  spinning?: boolean;
 };
 
 export function LoadingIndicator({
   size = 48,
   color = colors.accent,
+  spinning = true,
 }: LoadingIndicatorProps) {
   const reduceMotion = useReducedMotion();
   const rotation = useSharedValue(0);
+  const breathe = useSharedValue(1);
 
   useEffect(() => {
     if (reduceMotion) {
       cancelAnimation(rotation);
+      cancelAnimation(breathe);
       rotation.value = 0;
+      breathe.value = 1;
       return;
     }
 
-    rotation.value = 0;
-    rotation.value = withRepeat(
-      withTiming(360, { duration: 1400, easing: Easing.linear }),
-      -1,
-      false
-    );
+    if (spinning) {
+      rotation.value = withRepeat(
+        withTiming(360, { duration: 2800, easing: Easing.linear }),
+        -1,
+        false
+      );
+      breathe.value = withRepeat(
+        withSequence(
+          withTiming(1.05, {
+            duration: 1100,
+            easing: Easing.inOut(Easing.sin),
+          }),
+          withTiming(0.96, {
+            duration: 1100,
+            easing: Easing.inOut(Easing.sin),
+          })
+        ),
+        -1,
+        true
+      );
+    } else {
+      cancelAnimation(rotation);
+      cancelAnimation(breathe);
+      rotation.value = 0;
+      breathe.value = 1;
+    }
 
-    return () => cancelAnimation(rotation);
-  }, [reduceMotion, rotation]);
+    return () => {
+      cancelAnimation(rotation);
+      cancelAnimation(breathe);
+    };
+  }, [breathe, reduceMotion, rotation, spinning]);
 
-  const spin = useAnimatedStyle(() => ({
-    transform: [{ rotate: `${rotation.value}deg` }],
+  const motion = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${rotation.value}deg` }, { scale: breathe.value }],
   }));
 
   return (
@@ -60,7 +89,7 @@ export function LoadingIndicator({
       accessibilityLabel="Loading"
       style={{ width: size, height: size }}
     >
-      <Animated.View style={[styles.spin, spin]}>
+      <Animated.View style={[styles.spin, motion]}>
         <Svg width={size} height={size} viewBox="0 0 48 48">
           <Path d={STAR} fill={color} />
         </Svg>

@@ -18,6 +18,7 @@ import { Button } from '@/components/Button';
 import { DateJumpMenu } from '@/components/DateJumpMenu';
 import { DayBriefing, MoreUpdates } from '@/components/DayBriefing';
 import { GlassChevronButton } from '@/components/GlassChevronButton';
+import { LoadingIndicator } from '@/components/LoadingIndicator';
 import { Capybara } from '@/components/Mascot/Capybara';
 import { OutlinedNumeral } from '@/components/OutlinedNumeral';
 import {
@@ -263,22 +264,21 @@ function DayBody({
   const { updates, status, error, refreshing, retry, refresh } = useUpdates();
   const tabBarInset = useTabBarInset();
   const bottomPad = spacing.xl + tabBarInset;
-  const selection = useMemo(
-    () => selectDay(updates, iso, { roles, pickedTools: tools }),
-    [iso, roles, tools, updates]
-  );
   const refreshControl = (
     <RefreshControl
       refreshing={refreshing}
       onRefresh={refresh}
-      tintColor={colors.foreground}
+      tintColor={colors.accent}
     />
   );
-
+  const selection = useMemo(
+    () => selectDay(updates, iso, { roles, pickedTools: tools }),
+    [iso, roles, tools, updates]
+  );
   if (updates.length === 0 && status === 'loading') {
     return (
       <View style={styles.quietWrap}>
-        <Text style={styles.heroCentered}>Loading updates…</Text>
+        <LoadingIndicator />
       </View>
     );
   }
@@ -288,8 +288,8 @@ function DayBody({
       <ScrollView
         style={styles.fill}
         contentContainerStyle={[styles.shortContent, { paddingBottom: bottomPad }]}
-        refreshControl={refreshControl}
         nestedScrollEnabled
+        refreshControl={refreshControl}
       >
         <View style={styles.quietWrap}>
           <Text style={styles.heroCentered}>Couldn&apos;t load updates</Text>
@@ -311,8 +311,8 @@ function DayBody({
       <ScrollView
         style={styles.fill}
         contentContainerStyle={[styles.shortContent, { paddingBottom: bottomPad }]}
-        refreshControl={refreshControl}
         nestedScrollEnabled
+        refreshControl={refreshControl}
       >
         <View style={styles.quietWrap}>
           <View style={styles.mascotQuiet}>
@@ -332,7 +332,6 @@ function DayBody({
               roles={roles}
               updates={selection.more}
               variant="today"
-              quiet
             />
           ) : null}
         </View>
@@ -346,9 +345,9 @@ function DayBody({
     <ScrollView
       style={styles.fill}
       contentContainerStyle={[styles.dayContent, { paddingBottom: bottomPad }]}
-      refreshControl={refreshControl}
       nestedScrollEnabled
       showsVerticalScrollIndicator={false}
+      refreshControl={refreshControl}
     >
       <View style={styles.mascotBlock}>
         {mainCount > 0 ? (

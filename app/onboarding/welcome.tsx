@@ -13,7 +13,12 @@ import Animated, {
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { Button } from '@/components/Button';
-import { CapybaraWelcome } from '@/components/Mascot/CapybaraWelcome';
+import {
+  CapybaraWelcome,
+  WELCOME_CAPY_H,
+  WELCOME_CAPY_W,
+} from '@/components/Mascot/CapybaraWelcome';
+import { OutlinedText } from '@/components/OutlinedNumeral';
 import { Screen } from '@/components/Screen';
 import { getToolColor, getToolInfo, getToolInitials } from '@/constants/tools';
 import { colors, fonts, shadow, spacing } from '@/constants/theme';
@@ -95,14 +100,25 @@ export default function WelcomeScreen() {
         </Svg>
         <MarqueeRow {...ROWS[0]} />
         <MarqueeRow {...ROWS[1]} />
-        <CapybaraWelcome width={176} />
+        <View style={styles.mascotSlot} />
         <MarqueeRow {...ROWS[2]} />
         <MarqueeRow {...ROWS[3]} />
+        <View pointerEvents="none" style={styles.mascot}>
+          <CapybaraWelcome width={WELCOME_CAPY_W} />
+        </View>
       </View>
       <View style={styles.copy}>
-        <Text style={styles.title}>
-          Only the AI updates that matter to <Text style={styles.you}>you.</Text>
-        </Text>
+        <View style={styles.titleRow}>
+          <Text style={styles.title}>Only the AI updates that matter to </Text>
+          <OutlinedText
+            value="you"
+            fontFamily={fonts.display}
+            fontSize={32}
+            lineHeight={40}
+            letterSpacing={-0.5}
+          />
+          <Text style={styles.title}>.</Text>
+        </View>
         <Text style={styles.subtitle}>
           A calm 2-minute briefing, filtered for your tools.
         </Text>
@@ -216,6 +232,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: spacing.sm,
   },
+  mascotSlot: {
+    height: WELCOME_CAPY_H - 40,
+  },
+  mascot: {
+    ...StyleSheet.absoluteFill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 1,
+  },
   clip: {
     overflow: 'hidden',
   },
@@ -267,15 +292,15 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.sm,
     gap: spacing.sm,
   },
+  titleRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'flex-end',
+  },
   title: {
     fontFamily: fonts.display,
     fontSize: 32,
     lineHeight: 40,
-    color: colors.foreground,
-  },
-  you: {
-    fontFamily: fonts.display,
-    backgroundColor: colors.card,
     color: colors.foreground,
   },
   subtitle: {

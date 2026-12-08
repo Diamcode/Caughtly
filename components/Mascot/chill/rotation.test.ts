@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import {
-  CHILL_POSES,
+  DAY_POSES,
   calendarDayNumber,
   chillPoseFor,
   type ChillPoseId,
@@ -57,11 +57,18 @@ describe('chill pose rotation', () => {
     assert.equal(calendarDayNumber('2026-1-01'), null);
   });
 
-  it('shows every pose within any five consecutive days', () => {
-    const days = eachIso('2026-01-01', '2026-01-05');
+  it('shows every awake pose within any four consecutive days', () => {
+    const days = eachIso('2026-01-01', '2026-01-04');
     const seen = new Set<ChillPoseId>(days.map((iso) => chillPoseFor(iso)));
-    assert.equal(seen.size, CHILL_POSES.length);
-    for (const pose of CHILL_POSES) assert.ok(seen.has(pose));
+    assert.equal(seen.size, DAY_POSES.length);
+    for (const pose of DAY_POSES) assert.ok(seen.has(pose));
+    assert.equal(seen.has('sleep'), false);
+  });
+
+  it('never uses sleep on a calendar day', () => {
+    for (const iso of eachIso('2026-01-01', '2028-12-31')) {
+      assert.notEqual(chillPoseFor(iso), 'sleep', iso);
+    }
   });
 
   it('keeps archive and other non-dates on sleep', () => {

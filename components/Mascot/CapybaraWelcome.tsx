@@ -1,7 +1,9 @@
 import Svg, { Path } from 'react-native-svg';
 
-const VIEW_W = 176;
-const VIEW_H = 132.88;
+export const WELCOME_CAPY_W = 176;
+export const WELCOME_CAPY_H = 132.88;
+const VIEW_W = WELCOME_CAPY_W;
+const VIEW_H = WELCOME_CAPY_H;
 
 type CapybaraWelcomeProps = {
   width?: number;

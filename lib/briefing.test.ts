@@ -7,10 +7,10 @@ import {
   dayHasCards,
   forYouLine,
   nextInBriefing,
+  moreUpdatesTitle,
   quietDayLine,
   selectDay,
   visibleOrder,
-  worthKnowingTitle,
 } from './briefing.ts';
 
 const DATE = '2026-12-05';
@@ -507,18 +507,24 @@ describe('quiet day and worth knowing copy', () => {
     assert.equal(quietDayLine(['other']), 'Nothing in your top briefing.');
   });
 
-  it('maps fields and treats founder as business', () => {
-    assert.equal(worthKnowingTitle(['designer']), 'Worth knowing outside design');
+  it('titles the extras accordion with count and one field, or preferred fields', () => {
     assert.equal(
-      worthKnowingTitle(['designer', 'engineer']),
-      'Worth knowing outside design & engineering'
+      moreUpdatesTitle(2, ['designer']),
+      'Show 2 other updates outside of design'
     );
-    assert.equal(worthKnowingTitle(['founder']), 'Worth knowing outside business');
     assert.equal(
-      worthKnowingTitle(['other', 'marketing']),
-      'Worth knowing outside marketing'
+      moreUpdatesTitle(1, ['engineer']),
+      'Show 1 other update outside of engineering'
     );
-    assert.equal(worthKnowingTitle(['other']), 'Worth knowing');
+    assert.equal(
+      moreUpdatesTitle(2, ['founder']),
+      'Show 2 other updates outside of business'
+    );
+    assert.equal(
+      moreUpdatesTitle(2, ['designer', 'engineer']),
+      'Show 2 other updates outside of preferred fields'
+    );
+    assert.equal(moreUpdatesTitle(3, ['other']), 'Show 3 other updates');
   });
 });
 
@@ -564,19 +570,19 @@ describe('visibleOrder and nextInBriefing', () => {
     pickedTools: ['linear'] satisfies ToolId[],
   });
 
-  it('walks main, expanded more, then worth knowing', () => {
+  it('walks main, then extras only when the accordion is open', () => {
     assert.deepEqual(ids(selection.main), ['c1', 'c2']);
     assert.deepEqual(ids(selection.more), ['m1', 'm2']);
 
     const collapsed = ids(visibleOrder(selection, { expanded: false }));
-    assert.deepEqual(collapsed, ['c1', 'c2', 'worth']);
+    assert.deepEqual(collapsed, ['c1', 'c2']);
 
     const expanded = ids(visibleOrder(selection, { expanded: true }));
     assert.deepEqual(expanded, ['c1', 'c2', 'm1', 'm2', 'worth']);
 
     assert.equal(
-      nextInBriefing(selection, 'c2', { expanded: false })?.id,
-      'worth'
+      nextInBriefing(selection, 'c2', { expanded: false }),
+      undefined
     );
     assert.equal(
       nextInBriefing(selection, 'c2', { expanded: true })?.id,
