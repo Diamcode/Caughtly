@@ -3,7 +3,6 @@ import { describe, it } from 'node:test';
 
 import type { Role, ToolId, Update } from '../data/types.ts';
 import {
-  BRIEFING_CAP,
   dayHasCards,
   forYouLine,
   nextInBriefing,
@@ -175,9 +174,8 @@ describe('selectDay', () => {
     assert.deepEqual(ids(selection.main), ['big', 'high', 'low', 'earlier']);
   });
 
-  it('caps the main list at 8 and leads more with the overflow', () => {
-    assert.equal(BRIEFING_CAP, 8);
-    const qualifiers = Array.from({ length: 9 }, (_, index) =>
+  it('puts every qualifying update in main and only non-qualifiers in more', () => {
+    const qualifiers = Array.from({ length: 10 }, (_, index) =>
       update({
         id: `role-${index + 1}`,
         toolId: 'figma',
@@ -199,10 +197,16 @@ describe('selectDay', () => {
       pickedTools: ['figma', 'notion'],
     });
 
-    assert.equal(selection.main.length, 8);
-    assert.equal(ids(selection.main).includes('role-9'), false);
-    assert.deepEqual(ids(selection.more), ['role-9', 'noise']);
-    assert.equal(Array.isArray(selection.more), true);
+    assert.equal(selection.main.length, 10);
+    assert.deepEqual(
+      ids(selection.main),
+      qualifiers.map((item) => item.id)
+    );
+    assert.equal(
+      selection.main.some((item) => ids(selection.more).includes(item.id)),
+      false
+    );
+    assert.deepEqual(ids(selection.more), ['noise']);
   });
 
   it('ignores a duplicate picked tool id and another day', () => {

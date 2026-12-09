@@ -66,12 +66,8 @@ export default function PreviewScreen() {
   const failed = preview.length === 0 && status === 'error';
 
   const onContinue = () => {
-    if (prefs.tools.length <= 1) {
-      setPrefs({ trackedTool: prefs.tools[0] ?? null });
-      router.replace('/(tabs)/today');
-      return;
-    }
-    router.push('/onboarding/paywall');
+    setPrefs({ trackedTool: prefs.tools[0] ?? null });
+    router.replace('/(tabs)/today');
   };
 
   return (

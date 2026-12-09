@@ -14,7 +14,6 @@ import { confirmBriefingChange } from '@/lib/confirmBriefingChange';
 import {
   activeTools,
   applyToolTap,
-  isToolLocked,
   sameToolDraft,
   toolDraftFromPrefs,
   type ToolDraft,
@@ -35,19 +34,9 @@ export default function EditToolsScreen() {
   const tracked = activeTools(view, isPro);
   const unchanged = sameToolDraft(prefs, shown);
 
-  const openPaywall = (pendingTool?: ToolId) => {
-    router.push({
-      pathname: '/paywall',
-      params: pendingTool ? { pendingTool } : {},
-    });
-  };
-
   const toggle = (id: ToolId) => {
     const result = applyToolTap(prefs, shown, id, isPro);
-    if (result.action === 'paywall') {
-      openPaywall(result.pendingTool);
-      return;
-    }
+    if (result.action !== 'update') return;
     setDraft(result.draft);
   };
 
@@ -68,7 +57,6 @@ export default function EditToolsScreen() {
     >
       <View style={styles.list}>
         {TOOL_CATALOG.map((tool) => {
-          const locked = isToolLocked(view, tool.id, isPro);
           const selected = tracked.includes(tool.id);
           return (
             <SelectableRow
@@ -76,7 +64,6 @@ export default function EditToolsScreen() {
               title={tool.name}
               detail={tool.subtitle}
               selected={selected}
-              locked={locked}
               indicator="checkbox"
               onPress={() => toggle(tool.id)}
             />
