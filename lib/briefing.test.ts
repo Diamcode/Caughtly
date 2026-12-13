@@ -3,6 +3,8 @@ import { describe, it } from 'node:test';
 
 import type { Role, ToolId, Update } from '../data/types.ts';
 import {
+  cardTakeaway,
+  compareBriefingUpdates,
   dayHasCards,
   forYouLine,
   nextInBriefing,
@@ -172,6 +174,36 @@ describe('selectDay', () => {
     });
 
     assert.deepEqual(ids(selection.main), ['big', 'high', 'low', 'earlier']);
+  });
+
+  it('orders Big then Useful then Minor like the Today briefing', () => {
+    const useful = update({
+      id: 'useful',
+      toolId: 'figma',
+      impact: 'Useful',
+      roles: ['designer'],
+      relevance: { designer: 90 },
+      publishedHour: 20,
+    });
+    const big = update({
+      id: 'big',
+      toolId: 'claude',
+      impact: 'Big',
+      roles: ['designer'],
+      relevance: { designer: 50 },
+      publishedHour: 8,
+    });
+    const minor = update({
+      id: 'minor',
+      toolId: 'linear',
+      impact: 'Minor',
+      roles: ['designer'],
+      relevance: { designer: 95 },
+      publishedHour: 22,
+    });
+
+    const ordered = [useful, big, minor].sort(compareBriefingUpdates(['designer']));
+    assert.deepEqual(ids(ordered), ['big', 'useful', 'minor']);
   });
 
   it('puts every qualifying update in main and only non-qualifiers in more', () => {
@@ -543,6 +575,54 @@ describe('forYouLine', () => {
 
     assert.equal(forYouLine(card, ['designer']), 'general summary');
     assert.equal(forYouLine(card, ['engineer']), 'For engineers');
+  });
+});
+
+describe('cardTakeaway', () => {
+  it('marks a relevant role line as personalized', () => {
+    const card = update({
+      id: 'main',
+      toolId: 'figma',
+      summary: 'general summary',
+      relevance: { designer: 80 },
+      forYou: { designer: 'Use this on your next file.' },
+    });
+
+    assert.deepEqual(cardTakeaway(card, ['designer']), {
+      text: 'Use this on your next file.',
+      personalized: true,
+    });
+  });
+
+  it('falls back to the summary without personalizing when relevance is below 40', () => {
+    const card = update({
+      id: 'extra',
+      toolId: 'figma',
+      summary: 'general summary',
+      relevance: { designer: 20 },
+      forYou: { designer: 'Use this on your next file.' },
+    });
+
+    assert.deepEqual(cardTakeaway(card, ['designer']), {
+      text: 'general summary',
+      personalized: false,
+    });
+    assert.equal(forYouLine(card, ['designer']), 'Use this on your next file.');
+  });
+
+  it('falls back to the summary when the winning role has no for-you line', () => {
+    const card = update({
+      id: 'bare',
+      toolId: 'figma',
+      summary: 'general summary',
+      relevance: { designer: 90 },
+      forYou: {},
+    });
+
+    assert.deepEqual(cardTakeaway(card, ['designer']), {
+      text: 'general summary',
+      personalized: false,
+    });
   });
 });
 

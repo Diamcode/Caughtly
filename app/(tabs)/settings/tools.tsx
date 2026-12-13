@@ -11,6 +11,7 @@ import { usePrefs } from '@/context/PrefsProvider';
 import { useEntitlement } from '@/lib/useEntitlement';
 import type { ToolId } from '@/data/types';
 import { confirmBriefingChange } from '@/lib/confirmBriefingChange';
+import { useSnackbar } from '@/context/SnackbarProvider';
 import {
   activeTools,
   applyToolTap,
@@ -22,6 +23,7 @@ import {
 export default function EditToolsScreen() {
   const { prefs, setPrefs } = usePrefs();
   const { isPro } = useEntitlement();
+  const { showSnackbar } = useSnackbar();
   const savedStamp = `${isPro}:${prefs.trackedTool ?? ''}:${prefs.tools.join('\0')}`;
   const [stamp, setStamp] = useState(savedStamp);
   const [draft, setDraft] = useState<ToolDraft>(() => toolDraftFromPrefs(prefs));
@@ -44,6 +46,7 @@ export default function EditToolsScreen() {
     if (unchanged) return;
     confirmBriefingChange(() => {
       setPrefs({ tools: shown.tools, trackedTool: shown.trackedTool });
+      showSnackbar('Tools updated');
       router.back();
     });
   };

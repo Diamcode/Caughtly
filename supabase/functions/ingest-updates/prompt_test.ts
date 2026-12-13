@@ -23,6 +23,12 @@ Deno.test('the chat request pins the model and keeps feed text out of the system
   assertEquals(SYSTEM_PROMPT.includes('2 to 4'), false);
   assertEquals(SYSTEM_PROMPT.includes('title is at most 120 characters, summary at most 180, and body at most 800.'), true);
   assertEquals(SYSTEM_PROMPT.includes('A short note may set body equal to the summary.'), true);
+  assertEquals(SYSTEM_PROMPT.includes('Do not repeat or rephrase the title.'), true);
+  assertEquals(SYSTEM_PROMPT.includes('Do not repeat the title.'), true);
+  assertEquals(
+    SYSTEM_PROMPT.includes('Return null for a role when its relevance is below 40.'),
+    true,
+  );
   assertEquals(SYSTEM_PROMPT.includes('marketing is for people who write, campaign, and publish content.'), true);
   assertEquals(SYSTEM_PROMPT.includes('Do not copy a role\'s relevance into importance.'), true);
   assertEquals('tools' in request, false);

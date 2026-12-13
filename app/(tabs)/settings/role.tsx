@@ -8,6 +8,7 @@ import { SelectableRow } from '@/components/SelectableRow';
 import { usePrefs } from '@/context/PrefsProvider';
 import { spacing } from '@/constants/theme';
 import type { Role } from '@/data/types';
+import { useSnackbar } from '@/context/SnackbarProvider';
 import { confirmBriefingChange } from '@/lib/confirmBriefingChange';
 import { briefingPrefsChanged, MAX_ROLES, ROLE_OPTIONS } from '@/lib/prefs';
 import { useEntitlement } from '@/lib/useEntitlement';
@@ -15,6 +16,7 @@ import { useEntitlement } from '@/lib/useEntitlement';
 export default function EditRoleScreen() {
   const { prefs, setPrefs } = usePrefs();
   const { isPro } = useEntitlement();
+  const { showSnackbar } = useSnackbar();
   const [draft, setDraft] = useState<Role[] | null>(null);
   const chosen = draft ?? prefs.roles;
 
@@ -25,6 +27,7 @@ export default function EditRoleScreen() {
     }
     const apply = () => {
       setPrefs({ roles: chosen });
+      showSnackbar('Roles updated');
       router.back();
     };
     if (briefingPrefsChanged(prefs, { ...prefs, roles: chosen }, isPro)) {

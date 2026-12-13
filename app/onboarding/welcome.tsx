@@ -18,7 +18,6 @@ import {
   WELCOME_CAPY_H,
   WELCOME_CAPY_W,
 } from '@/components/Mascot/CapybaraWelcome';
-import { OutlinedText } from '@/components/OutlinedNumeral';
 import { Screen } from '@/components/Screen';
 import { getToolColor, getToolInfo, getToolInitials } from '@/constants/tools';
 import { colors, fonts, shadow, spacing } from '@/constants/theme';
@@ -108,17 +107,9 @@ export default function WelcomeScreen() {
         </View>
       </View>
       <View style={styles.copy}>
-        <View style={styles.titleRow}>
-          <Text style={styles.title}>Only the AI updates that matter to </Text>
-          <OutlinedText
-            value="you"
-            fontFamily={fonts.display}
-            fontSize={32}
-            lineHeight={40}
-            letterSpacing={-0.5}
-          />
-          <Text style={styles.title}>.</Text>
-        </View>
+        <Text style={styles.title}>
+          Only the AI updates that matter to <Text style={styles.title}>you</Text>.
+        </Text>
         <Text style={styles.subtitle}>
           A calm 2-minute briefing, filtered for your tools.
         </Text>
@@ -291,11 +282,6 @@ const styles = StyleSheet.create({
     paddingTop: spacing.md,
     paddingBottom: spacing.sm,
     gap: spacing.sm,
-  },
-  titleRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'flex-end',
   },
   title: {
     fontFamily: fonts.display,

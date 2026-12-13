@@ -4,18 +4,29 @@ import * as Notifications from 'expo-notifications';
 import { Screen } from '@/components/Screen';
 import { SelectableRow } from '@/components/SelectableRow';
 import { usePrefs } from '@/context/PrefsProvider';
+import { useSnackbar } from '@/context/SnackbarProvider';
 import { colors, radius, spacing, typography } from '@/constants/theme';
 
 export default function EditNotificationsScreen() {
   const { prefs, setPrefs } = usePrefs();
+  const { showSnackbar } = useSnackbar();
 
   const turnOn = async () => {
+    const wasOn = prefs.notifications;
     try {
       const { status } = await Notifications.requestPermissionsAsync();
-      setPrefs({ notifications: status === 'granted' });
+      const granted = status === 'granted';
+      setPrefs({ notifications: granted });
+      if (granted && !wasOn) showSnackbar('Notifications turned on');
     } catch {
       setPrefs({ notifications: false });
     }
+  };
+
+  const turnOff = () => {
+    if (!prefs.notifications) return;
+    setPrefs({ notifications: false });
+    showSnackbar('Notifications turned off');
   };
 
   return (
@@ -35,7 +46,7 @@ export default function EditNotificationsScreen() {
           title="Off"
           detail="No briefing reminders."
           selected={!prefs.notifications}
-          onPress={() => setPrefs({ notifications: false })}
+          onPress={turnOff}
         />
       </View>
       <View style={styles.card}>

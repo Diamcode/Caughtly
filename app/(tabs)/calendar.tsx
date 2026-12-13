@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/Button';
-import { DayBriefing, MoreUpdates } from '@/components/DayBriefing';
+import { DayBriefing } from '@/components/DayBriefing';
 import { GlassChevronButton } from '@/components/GlassChevronButton';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 import { Screen } from '@/components/Screen';
@@ -17,7 +17,7 @@ import { usePrefs } from '@/context/PrefsProvider';
 import { useEntitlement } from '@/lib/useEntitlement';
 import { useUpdates } from '@/context/UpdatesProvider';
 import { firstUpdateIso } from '@/data/updates';
-import { dayHasCards, selectDay } from '@/lib/briefing';
+import { selectDay } from '@/lib/briefing';
 import {
   canAdvanceMonth,
   canRetreatMonth,
@@ -58,7 +58,7 @@ export default function CalendarScreen() {
         roles: prefs.roles,
         pickedTools: followed,
       });
-      if (dayHasCards(day)) dates.add(update.publishedAt);
+      if (day.main.length > 0) dates.add(update.publishedAt);
     }
     return dates;
   }, [followed, prefs.roles, updates]);
@@ -194,26 +194,18 @@ export default function CalendarScreen() {
           <Text style={styles.daySectionTitle}>
             {formatLong(selectedIso)}
           </Text>
-          {selection.main.length === 0 && selection.worthKnowing == null ? (
+          {selection.main.length === 0 ? (
             <View style={styles.empty}>
               <Text style={styles.emptyTitle}>No updates this day</Text>
               <Text style={styles.emptyBody}>
                 Your streak of curiosity still counts — check another day.
               </Text>
-              {selection.more.length > 0 ? (
-                <MoreUpdates
-                  iso={selectedIso}
-                  roles={prefs.roles}
-                  updates={selection.more}
-                  variant="calendar"
-                />
-              ) : null}
             </View>
           ) : (
             <DayBriefing
               iso={selectedIso}
               roles={prefs.roles}
-              selection={selection}
+              selection={{ ...selection, more: [], worthKnowing: null }}
               variant="calendar"
             />
           )}
