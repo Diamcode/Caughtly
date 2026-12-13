@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, Text } from 'react-native';
 import Animated, {
   Easing,
@@ -35,23 +35,29 @@ export function Snackbar({
 }) {
   const reduceMotion = useReducedMotion();
   const { top: topInset } = useSafeAreaInsets();
-  const [barHeight, setBarHeight] = useState(HEIGHT_FALLBACK);
+  const barHeightRef = useRef(HEIGHT_FALLBACK);
+  const playingIdRef = useRef<number | null>(null);
   const opacity = useSharedValue(0);
   const translateY = useSharedValue(-(HEIGHT_FALLBACK + topInset));
   const top = topInset + spacing.sm;
-  const hiddenY = -(barHeight + topInset);
   const exitRef = useRef<() => void>(() => {});
   const onDismissRef = useRef(onDismiss);
   onDismissRef.current = onDismiss;
+  const toastId = toast?.id ?? null;
 
   useEffect(() => {
-    if (!toast) return;
+    if (toastId == null) {
+      playingIdRef.current = null;
+      return;
+    }
+    if (playingIdRef.current === toastId) return;
 
     cancelAnimation(opacity);
     cancelAnimation(translateY);
 
     let exiting = false;
-    const toastId = toast.id;
+    playingIdRef.current = toastId;
+    const enterHiddenY = -(HEIGHT_FALLBACK + topInset);
 
     const finish = () => {
       onDismissRef.current(toastId);
@@ -68,7 +74,7 @@ export function Snackbar({
       }
       opacity.value = withTiming(0, { duration: OUT_MS, easing: EASE_EXIT });
       translateY.value = withTiming(
-        hiddenY,
+        -(barHeightRef.current + topInset),
         { duration: OUT_MS, easing: EASE_EXIT },
         (finished) => {
           if (finished) runOnJS(finish)();
@@ -82,7 +88,7 @@ export function Snackbar({
       translateY.value = 0;
       opacity.value = withTiming(1, { duration: IN_MS, easing: EASE_ENTER });
     } else {
-      translateY.value = hiddenY;
+      translateY.value = enterHiddenY;
       opacity.value = withTiming(1, { duration: IN_MS, easing: EASE_ENTER });
       translateY.value = withTiming(0, {
         duration: IN_MS,
@@ -97,7 +103,7 @@ export function Snackbar({
       cancelAnimation(opacity);
       cancelAnimation(translateY);
     };
-  }, [hiddenY, opacity, reduceMotion, toast, translateY]);
+  }, [opacity, reduceMotion, toastId, topInset, translateY]);
 
   const motion = useAnimatedStyle(() => ({
     opacity: opacity.value,
@@ -112,7 +118,7 @@ export function Snackbar({
       accessibilityLiveRegion="polite"
       onLayout={(event) => {
         const next = Math.round(event.nativeEvent.layout.height);
-        if (next > 0 && next !== barHeight) setBarHeight(next);
+        if (next > 0) barHeightRef.current = next;
       }}
       style={[styles.bar, { top, zIndex: 100 }, motion]}
     >

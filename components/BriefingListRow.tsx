@@ -72,7 +72,7 @@ export function BriefingCard(props: BriefingCardProps) {
         {update.title}
       </Text>
 
-      <View style={[styles.takeawayRow, isBig && styles.takeawayAccent]}>
+      <View style={isBig ? styles.takeawayAccent : undefined}>
         <Text
           style={styles.takeaway}
           numberOfLines={2}
@@ -231,9 +231,6 @@ const styles = StyleSheet.create({
     fontSize: 17,
     lineHeight: 24,
     color: colors.foreground,
-  },
-  takeawayRow: {
-    marginTop: 0,
   },
   takeawayAccent: {
     borderLeftWidth: 2,

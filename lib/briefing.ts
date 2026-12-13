@@ -20,14 +20,6 @@ export type SelectDayInput = {
   pickedTools: ToolId[];
 };
 
-export function dayHasCards(selection: DaySelection): boolean {
-  return (
-    selection.main.length > 0 ||
-    selection.more.length > 0 ||
-    selection.worthKnowing != null
-  );
-}
-
 export type CardTakeaway = {
   text: string;
   /** True only when the winning role has a for-you line and relevance ≥ 40. */

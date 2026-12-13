@@ -5,7 +5,6 @@ import type { Role, ToolId, Update } from '../data/types.ts';
 import {
   cardTakeaway,
   compareBriefingUpdates,
-  dayHasCards,
   forYouLine,
   nextInBriefing,
   moreUpdatesTitle,
@@ -491,7 +490,6 @@ describe('selectDay', () => {
     assert.deepEqual(selection.main, []);
     assert.deepEqual(selection.more, []);
     assert.equal(selection.worthKnowing, null);
-    assert.equal(dayHasCards(selection), false);
   });
 
   it('treats a quiet day with other updates as having cards', () => {
@@ -510,7 +508,6 @@ describe('selectDay', () => {
     assert.deepEqual(selection.main, []);
     assert.equal(selection.worthKnowing, null);
     assert.deepEqual(ids(selection.more), ['noise']);
-    assert.equal(dayHasCards(selection), true);
   });
 
   it('returns an empty selection for a day with no cards', () => {
@@ -522,7 +519,6 @@ describe('selectDay', () => {
     assert.deepEqual(selection.main, []);
     assert.deepEqual(selection.more, []);
     assert.equal(selection.worthKnowing, null);
-    assert.equal(dayHasCards(selection), false);
   });
 });
 
