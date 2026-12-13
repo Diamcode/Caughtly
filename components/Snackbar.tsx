@@ -36,7 +36,6 @@ export function Snackbar({
   const reduceMotion = useReducedMotion();
   const { top: topInset } = useSafeAreaInsets();
   const barHeightRef = useRef(HEIGHT_FALLBACK);
-  const playingIdRef = useRef<number | null>(null);
   const opacity = useSharedValue(0);
   const translateY = useSharedValue(-(HEIGHT_FALLBACK + topInset));
   const top = topInset + spacing.sm;
@@ -46,17 +45,12 @@ export function Snackbar({
   const toastId = toast?.id ?? null;
 
   useEffect(() => {
-    if (toastId == null) {
-      playingIdRef.current = null;
-      return;
-    }
-    if (playingIdRef.current === toastId) return;
+    if (toastId == null) return;
 
     cancelAnimation(opacity);
     cancelAnimation(translateY);
 
     let exiting = false;
-    playingIdRef.current = toastId;
     const enterHiddenY = -(HEIGHT_FALLBACK + topInset);
 
     const finish = () => {
