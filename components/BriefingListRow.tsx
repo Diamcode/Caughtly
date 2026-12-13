@@ -2,7 +2,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 
 import type { Role, Update } from '@/data/types';
-import { forYouLine } from '@/lib/briefing';
+import { cardTakeaway } from '@/lib/briefing';
 import { formatTimeAgo } from '@/data/updates';
 import { getToolColor, getToolInitials } from '@/constants/tools';
 import { colors, fonts, radius, shadow, spacing, typography } from '@/constants/theme';
@@ -44,7 +44,7 @@ export function BriefingCard(props: BriefingCardProps) {
   const { update, roles, onPress } = props;
   const timeAgo = formatTimeAgo(update.publishedAt, update.publishedHour);
   const isBig = update.impact === 'Big';
-  const forYou = forYouLine(update, roles);
+  const takeaway = cardTakeaway(update, roles);
 
   const handlePress = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -72,10 +72,16 @@ export function BriefingCard(props: BriefingCardProps) {
         {update.title}
       </Text>
 
-      <View style={[styles.forYouRow, { borderLeftColor: colors.accent }]}>
-        <Text style={styles.forYou}>
-          <Text style={styles.forYouLabel}>For you: </Text>
-          {forYou}
+      <View style={isBig ? styles.takeawayAccent : undefined}>
+        <Text
+          style={styles.takeaway}
+          numberOfLines={2}
+          ellipsizeMode="tail"
+        >
+          {takeaway.personalized ? (
+            <Text style={styles.takeawayLabel}>For you: </Text>
+          ) : null}
+          {takeaway.text}
         </Text>
       </View>
     </Pressable>
@@ -152,7 +158,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.card,
     borderRadius: 20,
     padding: spacing.md + 4,
-    gap: 10,
+    gap: 8,
     ...shadow.soft,
   },
   pressed: {
@@ -226,18 +232,18 @@ const styles = StyleSheet.create({
     lineHeight: 24,
     color: colors.foreground,
   },
-  forYouRow: {
-    borderLeftWidth: 3,
+  takeawayAccent: {
+    borderLeftWidth: 2,
+    borderLeftColor: colors.accent,
     paddingLeft: 10,
-    marginTop: 2,
   },
-  forYou: {
+  takeaway: {
     ...typography.body,
-    fontSize: 15,
-    lineHeight: 22,
-    color: colors.foreground,
+    fontSize: 14,
+    lineHeight: 20,
+    color: colors.mutedForeground,
   },
-  forYouLabel: {
+  takeawayLabel: {
     fontWeight: '600',
     color: colors.mutedForeground,
   },

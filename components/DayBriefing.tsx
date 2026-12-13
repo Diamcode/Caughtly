@@ -157,7 +157,7 @@ const styles = StyleSheet.create({
   },
   showAllText: {
     fontSize: 15,
-    fontWeight: '600',
+    fontWeight: '500',
     lineHeight: 20,
     color: '#5C5854',
     flex: 1,

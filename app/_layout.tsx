@@ -12,6 +12,7 @@ import 'react-native-reanimated';
 
 import { BriefingUiProvider } from '@/context/BriefingUiProvider';
 import { PrefsProvider } from '@/context/PrefsProvider';
+import { SnackbarProvider } from '@/context/SnackbarProvider';
 import { EntitlementProvider } from '@/lib/useEntitlement';
 import { UpdatesProvider } from '@/context/UpdatesProvider';
 import { colors } from '@/constants/theme';
@@ -49,6 +50,7 @@ export default function RootLayout() {
     <PrefsProvider>
       <UpdatesProvider>
         <BriefingUiProvider>
+          <SnackbarProvider>
           <GestureHandlerRootView style={{ flex: 1 }}>
           <StatusBar style="dark" />
           <Stack
@@ -72,6 +74,7 @@ export default function RootLayout() {
             />
           </Stack>
           </GestureHandlerRootView>
+          </SnackbarProvider>
         </BriefingUiProvider>
       </UpdatesProvider>
     </PrefsProvider>

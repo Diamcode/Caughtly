@@ -327,12 +327,14 @@ function DayBody({
             .
           </Text>
           {selection.more.length > 0 ? (
-            <MoreUpdates
-              iso={iso}
-              roles={roles}
-              updates={selection.more}
-              variant="today"
-            />
+            <View style={styles.quietMore}>
+              <MoreUpdates
+                iso={iso}
+                roles={roles}
+                updates={selection.more}
+                variant="today"
+              />
+            </View>
           ) : null}
         </View>
       </ScrollView>
@@ -450,6 +452,10 @@ const styles = StyleSheet.create({
     color: colors.mutedForeground,
     marginTop: spacing.sm,
     textAlign: 'center',
+  },
+  quietMore: {
+    marginTop: spacing.lg + spacing.md,
+    alignSelf: 'stretch',
   },
   calendarLink: {
     ...typography.body,

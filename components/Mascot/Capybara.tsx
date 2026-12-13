@@ -12,14 +12,16 @@ import Animated, {
   withSequence,
   withTiming,
 } from 'react-native-reanimated';
-import Svg, { Circle, Path, SvgXml } from 'react-native-svg';
+import Svg, { G, Path, SvgXml } from 'react-native-svg';
 
-import { CHILL_XML, chillPoseFor } from './chill';
+import { CHILL_LAYOUT, CHILL_XML, chillPoseFor } from './chill';
 import { SLEEP_ZS } from './sleepZs';
 import { WorkingPose } from './WorkingPose';
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
-const AnimatedCircle = Animated.createAnimatedComponent(Circle);
+
+/** Geometric mean of the capy coat bbox, as a fraction of `size`. */
+const BODY_SIZE_RATIO = 0.56;
 
 type Mood = 'working' | 'chill';
 
@@ -28,19 +30,9 @@ type CapybaraProps = {
   size?: number;
   /** Stable key so a given day keeps the same chill illustration. */
   seed?: string;
-  /** Sleep Zs and bath bubbles move only while this pose is on screen. */
+  /** Sleep Zs move only while this pose is on screen. */
   active?: boolean;
 };
-
-const SLEEP_VB_W = 212;
-const SLEEP_VB_H = 159;
-const BATH_VB = '-19 -15 252 190';
-
-const BATH_BUBBLES = [
-  { cx: 22, cy: 86, r: 5.5 },
-  { cx: 11, cy: 68, r: 8 },
-  { cx: 20, cy: 50, r: 4.2 },
-] as const;
 
 function pulse(delay: number) {
   return withDelay(
@@ -101,97 +93,26 @@ function SleepZs({
 }) {
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <Svg width={width} height={height} viewBox={`0 0 ${SLEEP_VB_W} ${SLEEP_VB_H}`}>
-        {SLEEP_ZS.map((z, i) => (
-          <SleepZPath key={z.id} d={z.d} delay={i * 380} active={active} />
-        ))}
+      <Svg width={width} height={height} viewBox={CHILL_LAYOUT.sleep.viewBox}>
+        <G>
+          {SLEEP_ZS.map((z, i) => (
+            <SleepZPath key={z.id} d={z.d} delay={i * 380} active={active} />
+          ))}
+        </G>
       </Svg>
     </View>
   );
 }
 
-function BathBubble({
-  cx,
-  cy,
-  r,
-  delay,
-  active,
-}: {
-  cx: number;
-  cy: number;
-  r: number;
-  delay: number;
-  active: boolean;
-}) {
-  const reduceMotion = useReducedMotion();
-  const motion = active && !reduceMotion;
-  const t = useSharedValue(1);
-
-  useEffect(() => {
-    if (!motion) {
-      cancelAnimation(t);
-      t.value = 1;
-      return;
-    }
-    t.value = 0;
-    t.value = pulse(delay);
-    return () => cancelAnimation(t);
-  }, [delay, motion, t]);
-
-  const animatedProps = useAnimatedProps(() => ({
-    opacity: interpolate(t.value, [0, 0.2, 1], [0, 1, 0.12]),
-    cy: interpolate(t.value, [0, 1], [cy, cy - 3]),
-    r: interpolate(t.value, [0, 1], [r * 0.94, r]),
-  }));
-
-  if (!motion) {
-    return (
-      <Circle
-        cx={cx}
-        cy={cy}
-        r={r}
-        fill="#C5E4F5"
-        stroke="#7EADC8"
-        strokeWidth={1.4}
-        opacity={1}
-      />
-    );
-  }
-
-  return (
-    <AnimatedCircle
-      cx={cx}
-      fill="#C5E4F5"
-      stroke="#7EADC8"
-      strokeWidth={1.4}
-      animatedProps={animatedProps}
-    />
-  );
+function chillFrame(size: number, pose: keyof typeof CHILL_LAYOUT) {
+  const layout = CHILL_LAYOUT[pose];
+  const bodyMean = Math.sqrt(layout.bodyW * layout.bodyH);
+  const unit = (size * BODY_SIZE_RATIO) / bodyMean;
+  return {
+    width: layout.sceneW * unit,
+    height: layout.sceneH * unit,
+  };
 }
-
-function BathBubbles({
-  width,
-  height,
-  active,
-}: {
-  width: number;
-  height: number;
-  active: boolean;
-}) {
-  return (
-    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <Svg width={width} height={height} viewBox={BATH_VB}>
-        {BATH_BUBBLES.map((b, i) => (
-          <BathBubble key={i} {...b} delay={i * 420} active={active} />
-        ))}
-      </Svg>
-    </View>
-  );
-}
-
-/** Shared frame so every chill pose occupies the same on-screen box. */
-const CHILL_SLOT_W = 252;
-const CHILL_SLOT_H = 190;
 
 function ChillIllustration({
   size,
@@ -203,19 +124,19 @@ function ChillIllustration({
   active: boolean;
 }) {
   const pose = chillPoseFor(seed);
-  const height = size * (CHILL_SLOT_H / CHILL_SLOT_W);
+  const { width, height } = chillFrame(size, pose);
   return (
-    <View style={{ width: size, height }}>
-      <SvgXml xml={CHILL_XML[pose]} width={size} height={height} />
-      {pose === 'sleep' ? <SleepZs width={size} height={height} active={active} /> : null}
-      {pose === 'bath' ? <BathBubbles width={size} height={height} active={active} /> : null}
+    <View style={{ width, height, overflow: 'visible' }}>
+      <SvgXml xml={CHILL_XML[pose]} width={width} height={height} />
+      {pose === 'sleep' ? <SleepZs width={width} height={height} active={active} /> : null}
     </View>
   );
 }
 
 /**
  * Working = Figma 20:58. Chill variants = Figma 18:2 (bath) plus
- * sleep/fish/tub/chair from section 171:1860.
+ * sleep/fish/tub from section 171:1860 and read/cushion/blanket/float
+ * from section 174:1873.
  */
 export function Capybara({
   mood,

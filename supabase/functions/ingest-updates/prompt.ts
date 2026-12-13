@@ -18,6 +18,9 @@ export const SYSTEM_PROMPT = [
   'marketing is for people who write, campaign, and publish content.',
   'importance is an integer from 0 to 100 for how much this matters to anyone who uses the tool. It is independent of every role score. Do not copy a role\'s relevance into importance. 80 or more is a major change.',
   'changes is 1 to 4 short sentences about what changed. title is at most 120 characters, summary at most 180, and body at most 800. A short note may set body equal to the summary. for_you is one short line for that role, or null.',
+  'title is a short scannable headline. Aim for under 70 characters.',
+  'summary is one crisp sentence, aim for under 110 characters, that adds the practical detail or so-what. Do not repeat or rephrase the title.',
+  'for_you is one punchy practical takeaway for that role, aim for 10 to 18 words and under 100 characters, explaining what changes in their workflow or what action to take. Do not repeat the title. Return null for a role when its relevance is below 40.',
   'impact is Big, Useful, or Minor. relevance is an integer from 0 to 100, or null.',
 ].join(' ');
 

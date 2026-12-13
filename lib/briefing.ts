@@ -20,13 +20,11 @@ export type SelectDayInput = {
   pickedTools: ToolId[];
 };
 
-export function dayHasCards(selection: DaySelection): boolean {
-  return (
-    selection.main.length > 0 ||
-    selection.more.length > 0 ||
-    selection.worthKnowing != null
-  );
-}
+export type CardTakeaway = {
+  text: string;
+  /** True only when the winning role has a for-you line and relevance ≥ 40. */
+  personalized: boolean;
+};
 
 /**
  * Line from the higher-scoring selected role.
@@ -36,6 +34,20 @@ export function forYouLine(update: Update, roles: Role[]): string {
   const best = higherScoringRole(update, roles);
   const line = best ? update.forYou[best]?.trim() : '';
   return line ? line : update.summary;
+}
+
+/**
+ * Card subtitle: a role-matched for-you line only when that role is relevant
+ * enough. Otherwise the summary, with no “For you” prefix in the UI.
+ */
+export function cardTakeaway(update: Update, roles: Role[]): CardTakeaway {
+  const best = higherScoringRole(update, roles);
+  const line = best ? update.forYou[best]?.trim() : '';
+  const score = best ? (update.relevance[best] ?? 0) : 0;
+  if (line && score >= RELEVANCE_MIN) {
+    return { text: line, personalized: true };
+  }
+  return { text: update.summary, personalized: false };
 }
 
 /**
@@ -55,7 +67,7 @@ export function selectDay(
 
   const day = items.filter((update) => update.publishedAt === isoDate);
   const pickedSet = new Set(picked);
-  const compare = comparer(roles);
+  const compare = compareBriefingUpdates(roles);
   const ordered = day
     .filter((update) => pickedSet.has(update.toolId))
     .sort(compare);
@@ -107,7 +119,7 @@ function pickWorthKnowing(candidates: Update[], roles: Role[]): Update | null {
     return effectiveScore(update, roles) >= WORTH_KNOWING_MIN;
   });
   if (qualified.length === 0) return null;
-  return [...qualified].sort(comparer(roles))[0];
+  return [...qualified].sort(compareBriefingUpdates(roles))[0];
 }
 
 function qualifies(update: Update, roles: Role[]): boolean {
@@ -143,7 +155,8 @@ function soleOther(roles: Role[]): boolean {
   return roles.length === 1 && roles[0] === 'other';
 }
 
-function comparer(roles: Role[]) {
+/** Same order as the Today briefing: impact, then role score, then hour. */
+export function compareBriefingUpdates(roles: Role[]) {
   return soleOther(roles) ? compareOther : compareRanked(roles);
 }
 
