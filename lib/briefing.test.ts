@@ -5,12 +5,14 @@ import type { Role, ToolId, Update } from '../data/types.ts';
 import {
   cardTakeaway,
   compareBriefingUpdates,
+  countFollowedUpdatesThisWeek,
   forYouLine,
   nextInBriefing,
   moreUpdatesTitle,
   quietDayLine,
   selectDay,
   visibleOrder,
+  weekIsoDates,
 } from './briefing.ts';
 
 const DATE = '2026-12-05';
@@ -557,6 +559,63 @@ describe('quiet day and worth knowing copy', () => {
       'Show 2 other updates outside of preferred fields'
     );
     assert.equal(moreUpdatesTitle(3, ['other']), 'Show 3 other updates');
+  });
+});
+
+describe('countFollowedUpdatesThisWeek', () => {
+  it('counts followed-tool rows on the last 7 local calendar days', () => {
+    const from = new Date(2026, 11, 13, 18, 0, 0);
+    const days = weekIsoDates(from);
+    assert.deepEqual(days, [
+      '2026-12-07',
+      '2026-12-08',
+      '2026-12-09',
+      '2026-12-10',
+      '2026-12-11',
+      '2026-12-12',
+      '2026-12-13',
+    ]);
+
+    const inWeek = update({
+      id: 'in',
+      toolId: 'figma',
+      publishedAt: '2026-12-07',
+    });
+    const today = update({
+      id: 'today',
+      toolId: 'claude',
+      publishedAt: '2026-12-13',
+    });
+    const otherTool = update({
+      id: 'other-tool',
+      toolId: 'linear',
+      publishedAt: '2026-12-10',
+    });
+    const tooOld = update({
+      id: 'old',
+      toolId: 'figma',
+      publishedAt: '2026-12-06',
+    });
+
+    assert.equal(
+      countFollowedUpdatesThisWeek(
+        [inWeek, today, otherTool, tooOld],
+        ['figma', 'claude'],
+        from
+      ),
+      2
+    );
+  });
+
+  it('returns 0 when no tools are followed', () => {
+    assert.equal(
+      countFollowedUpdatesThisWeek(
+        [update({ id: 'any', toolId: 'figma' })],
+        [],
+        new Date(2026, 11, 13)
+      ),
+      0
+    );
   });
 });
 
