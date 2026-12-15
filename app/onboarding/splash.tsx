@@ -10,8 +10,6 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-
 import { colors } from '@/constants/theme';
 
 const HOLD_MS = 1200;
@@ -22,7 +20,6 @@ const MARK_SIZE = 100;
 
 export default function OnboardingSplash() {
   const reduceMotion = useReducedMotion();
-  const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const opacity = useSharedValue(1);
 
@@ -58,12 +55,13 @@ export default function OnboardingSplash() {
         accessibilityRole="image"
         accessibilityLabel="Caughtly"
         style={[
+          StyleSheet.absoluteFill,
           styles.fill,
           fade,
           {
-            top: -insets.top,
+            top: 0,
             width,
-            height: height + insets.top,
+            height,
           },
         ]}
       >

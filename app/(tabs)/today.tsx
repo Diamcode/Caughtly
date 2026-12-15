@@ -431,7 +431,8 @@ const styles = StyleSheet.create({
   mascotQuiet: {
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: spacing.md,
+    // New frames are 220×220 with empty padding under the art.
+    marginBottom: -spacing.md,
   },
   heroCentered: {
     fontFamily: fonts.display,

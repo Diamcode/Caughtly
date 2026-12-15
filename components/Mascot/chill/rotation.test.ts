@@ -57,20 +57,20 @@ describe('chill pose rotation', () => {
     assert.equal(calendarDayNumber('2026-1-01'), null);
   });
 
-  it('uses each awake pose once in any 7 consecutive days', () => {
-    const days = eachIso('2026-01-05', '2026-01-11');
+  it('uses each awake pose once in any 6 consecutive days', () => {
+    const days = eachIso('2026-01-05', '2026-01-10');
     const seen = days.map((iso) => chillPoseFor(iso));
     assert.equal(new Set(seen).size, DAY_POSES.length);
     for (const pose of DAY_POSES) assert.ok(seen.includes(pose));
     assert.equal(seen.includes('sleep' as ChillPoseId), false);
   });
 
-  it('never repeats a pose in any 7 consecutive days from 2026 through 2028', () => {
+  it('never repeats a pose in any 6 consecutive days from 2026 through 2028', () => {
     const days = eachIso('2026-01-01', '2028-12-31');
-    for (let i = 0; i + 6 < days.length; i += 1) {
-      const window = days.slice(i, i + 7);
+    for (let i = 0; i + 5 < days.length; i += 1) {
+      const window = days.slice(i, i + 6);
       const poses = window.map((d) => chillPoseFor(d));
-      assert.equal(new Set(poses).size, 7, window[0]);
+      assert.equal(new Set(poses).size, 6, window[0]);
     }
   });
 

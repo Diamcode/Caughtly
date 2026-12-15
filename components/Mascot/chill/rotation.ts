@@ -1,19 +1,17 @@
 export type ChillPoseId =
   | 'bath'
   | 'blanket'
-  | 'cushion'
   | 'fish'
   | 'float'
+  | 'plant'
   | 'read'
-  | 'sleep'
-  | 'tub';
+  | 'sleep';
 
 export const DAY_POSES: Exclude<ChillPoseId, 'sleep'>[] = [
   'fish',
-  'tub',
   'bath',
+  'plant',
   'read',
-  'cushion',
   'blanket',
   'float',
 ];
@@ -32,7 +30,7 @@ export function calendarDayNumber(iso: string): number | null {
   return Math.round(Date.UTC(year, month - 1, day) / 86400000);
 }
 
-/** Calendar days cycle the 7 awake poses. Any 7 consecutive days are unique. */
+/** Calendar days cycle the 6 awake poses. Any 6 consecutive days are unique. */
 export function chillPoseFor(seed: string): ChillPoseId {
   const day = calendarDayNumber(seed);
   if (day == null) return 'sleep';
