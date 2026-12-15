@@ -7,6 +7,7 @@ import { Button } from '@/components/Button';
 import { Screen } from '@/components/Screen';
 import { TimePicker } from '@/components/TimePicker';
 import { usePrefs } from '@/context/PrefsProvider';
+import { promptNotificationSettings } from '@/lib/promptNotificationSettings';
 
 export default function CatchUpScreen() {
   const { prefs, setPrefs } = usePrefs();
@@ -27,9 +28,12 @@ export default function CatchUpScreen() {
     saveTime(false);
     try {
       const { status } = await Notifications.requestPermissionsAsync();
-      saveTime(status === 'granted');
+      const granted = status === 'granted';
+      saveTime(granted);
+      if (!granted) promptNotificationSettings();
     } catch {
       saveTime(false);
+      promptNotificationSettings();
     }
     continueToBuilding();
     setBusy(false);

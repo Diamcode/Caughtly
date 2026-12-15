@@ -1,5 +1,6 @@
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { useFocusEffect } from 'expo-router';
 
 import { Screen } from '@/components/Screen';
 import { TimePicker } from '@/components/TimePicker';
@@ -11,13 +12,28 @@ import { catchUpTimeLabel } from '@/lib/prefs';
 export default function EditCatchUpScreen() {
   const { prefs, setPrefs } = usePrefs();
   const { showSnackbar } = useSnackbar();
-  const snackTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [draft, setDraft] = useState(prefs.catchUpTime);
+  const draftRef = useRef(draft);
+  const savedRef = useRef(prefs.catchUpTime);
+  draftRef.current = draft;
 
-  useEffect(
-    () => () => {
-      if (snackTimer.current) clearTimeout(snackTimer.current);
-    },
-    []
+  // Prefs hydrate after the first paint. Follow that saved time until the user picks one.
+  useEffect(() => {
+    const saved = prefs.catchUpTime;
+    setDraft((current) => (current === savedRef.current ? saved : current));
+    savedRef.current = saved;
+  }, [prefs.catchUpTime]);
+
+  useFocusEffect(
+    useCallback(() => {
+      return () => {
+        const next = draftRef.current;
+        if (next === savedRef.current) return;
+        savedRef.current = next;
+        setPrefs({ catchUpTime: next });
+        showSnackbar(`Catch-up time set to ${catchUpTimeLabel(next)}`);
+      };
+    }, [setPrefs, showSnackbar])
   );
 
   return (
@@ -27,18 +43,7 @@ export default function EditCatchUpScreen() {
       edges={['left', 'right']}
     >
       <View style={styles.picker}>
-        <TimePicker
-          value={prefs.catchUpTime}
-          onChange={(catchUpTime) => {
-            if (catchUpTime === prefs.catchUpTime) return;
-            setPrefs({ catchUpTime });
-            if (snackTimer.current) clearTimeout(snackTimer.current);
-            snackTimer.current = setTimeout(() => {
-              showSnackbar(`Catch-up time set to ${catchUpTimeLabel(catchUpTime)}`);
-              snackTimer.current = null;
-            }, 600);
-          }}
-        />
+        <TimePicker value={draft} onChange={setDraft} />
       </View>
     </Screen>
   );
