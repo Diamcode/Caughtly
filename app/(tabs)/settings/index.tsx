@@ -5,6 +5,7 @@ import { SymbolView } from 'expo-symbols';
 import { MoreMenu } from '@/components/MoreMenu';
 import { Screen } from '@/components/Screen';
 import { usePrefs } from '@/context/PrefsProvider';
+import { useUpdates } from '@/context/UpdatesProvider';
 import {
   colors,
   radius,
@@ -13,10 +14,18 @@ import {
   typography,
 } from '@/constants/theme';
 import { rolesLabel } from '@/data/updates';
-import { catchUpTimeLabel, toolNames } from '@/lib/prefs';
+import { countFollowedUpdatesThisWeek } from '@/lib/briefing';
+import { activeTools, catchUpTimeLabel, toolNames } from '@/lib/prefs';
+import { useEntitlement } from '@/lib/useEntitlement';
 
 export default function SettingsScreen() {
   const { prefs } = usePrefs();
+  const { isPro } = useEntitlement();
+  const { updates } = useUpdates();
+  const weekCount = countFollowedUpdatesThisWeek(
+    updates,
+    activeTools(prefs, isPro)
+  );
 
   return (
     <Screen tabClearance>
@@ -36,7 +45,7 @@ export default function SettingsScreen() {
         <Text style={styles.insightTitle}>I&apos;ve been catching up</Text>
         <View style={styles.statRow}>
           <View style={[styles.stat, { backgroundColor: colors.lavender }]}>
-            <Text style={styles.statValue}>8</Text>
+            <Text style={styles.statValue}>{weekCount}</Text>
             <Text style={styles.statLabel}>UPDATES THIS WEEK</Text>
           </View>
           <View style={[styles.stat, { backgroundColor: colors.mist }]}>

@@ -4,6 +4,9 @@ export const RELEVANCE_MIN = 40;
 
 export const WORTH_KNOWING_MIN = 80;
 
+/** Today plus this many earlier days — Settings “updates this week”. */
+export const WEEK_LOOKBACK_DAYS = 6;
+
 export type DaySelection = {
   main: Update[];
   /** Picked-tool updates that do not qualify for the user's roles. */
@@ -82,6 +85,41 @@ export function selectDay(
       roles
     ),
   };
+}
+
+/** ISO dates from `WEEK_LOOKBACK_DAYS` ago through today, local calendar. */
+export function weekIsoDates(from = new Date()): string[] {
+  const origin = new Date(from);
+  origin.setHours(12, 0, 0, 0);
+  const days: string[] = [];
+  for (let offset = -WEEK_LOOKBACK_DAYS; offset <= 0; offset += 1) {
+    const date = new Date(origin);
+    date.setDate(date.getDate() + offset);
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, '0');
+    const d = String(date.getDate()).padStart(2, '0');
+    days.push(`${y}-${m}-${d}`);
+  }
+  return days;
+}
+
+/**
+ * How many catalog rows fall on this week’s dates for the tools Today uses.
+ * Same source and tool filter as `selectDay`; roles are ignored (volume, not briefing).
+ */
+export function countFollowedUpdatesThisWeek(
+  items: Update[],
+  pickedTools: ToolId[],
+  from = new Date()
+): number {
+  const picked = new Set(uniqueTools(pickedTools));
+  if (picked.size === 0) return 0;
+  const days = new Set(weekIsoDates(from));
+  let count = 0;
+  for (const update of items) {
+    if (days.has(update.publishedAt) && picked.has(update.toolId)) count += 1;
+  }
+  return count;
 }
 
 /** Non-qualifying picked-tool updates plus the untracked-tool card, shown under one accordion. */

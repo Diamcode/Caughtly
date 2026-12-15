@@ -11,6 +11,7 @@ import {
 
 import { prefsWithoutPro } from '@/lib/entitlement';
 import { loadEntitlement } from '@/lib/useEntitlement';
+import { syncDailyBriefingNotification } from '@/lib/notifications';
 import {
   DEFAULT_PREFS,
   mergePrefs,
@@ -29,13 +30,18 @@ const PrefsContext = createContext<PrefsContextValue | null>(null);
 
 export function PrefsProvider({ children }: { children: ReactNode }) {
   const [prefs, setPrefsState] = useState<Prefs>(DEFAULT_PREFS);
+  const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       await loadEntitlement();
       const raw = await AsyncStorage.getItem(PREFS_STORAGE_KEY);
-      if (cancelled || !raw) return;
+      if (cancelled) return;
+      if (!raw) {
+        setHydrated(true);
+        return;
+      }
       try {
         const parsed: unknown = JSON.parse(raw);
         const next = normalizePrefs(parsed);
@@ -51,11 +57,17 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
       } catch {
         // Keep defaults if storage is corrupt.
       }
+      if (!cancelled) setHydrated(true);
     })();
     return () => {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    void syncDailyBriefingNotification(prefs.notifications);
+  }, [hydrated, prefs.notifications]);
 
   const setPrefs = useCallback((patch: Partial<Prefs>) => {
     setPrefsState((current) => {
