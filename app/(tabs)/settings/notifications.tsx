@@ -1,11 +1,12 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import * as Notifications from 'expo-notifications';
 
 import { Screen } from '@/components/Screen';
 import { SelectableRow } from '@/components/SelectableRow';
+import { spacing } from '@/constants/theme';
 import { usePrefs } from '@/context/PrefsProvider';
 import { useSnackbar } from '@/context/SnackbarProvider';
-import { colors, radius, spacing, typography } from '@/constants/theme';
+import { promptNotificationSettings } from '@/lib/promptNotificationSettings';
 
 export default function EditNotificationsScreen() {
   const { prefs, setPrefs } = usePrefs();
@@ -18,8 +19,10 @@ export default function EditNotificationsScreen() {
       const granted = status === 'granted';
       setPrefs({ notifications: granted });
       if (granted && !wasOn) showSnackbar('Notifications turned on');
+      if (!granted) promptNotificationSettings();
     } catch {
       setPrefs({ notifications: false });
+      promptNotificationSettings();
     }
   };
 
@@ -49,11 +52,6 @@ export default function EditNotificationsScreen() {
           onPress={turnOff}
         />
       </View>
-      <View style={styles.card}>
-        <Text style={styles.body}>
-          Quiet hours and deep links will land in a later step.
-        </Text>
-      </View>
     </Screen>
   );
 }
@@ -61,16 +59,5 @@ export default function EditNotificationsScreen() {
 const styles = StyleSheet.create({
   list: {
     gap: spacing.sm,
-  },
-  card: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    padding: spacing.lg,
-    backgroundColor: colors.muted,
-  },
-  body: {
-    ...typography.body,
-    color: colors.mutedForeground,
   },
 });
