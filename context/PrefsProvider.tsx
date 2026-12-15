@@ -66,8 +66,8 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!hydrated) return;
-    void syncDailyBriefingNotification(prefs.notifications);
-  }, [hydrated, prefs.notifications]);
+    void syncDailyBriefingNotification(prefs.notifications, prefs.catchUpTime);
+  }, [hydrated, prefs.notifications, prefs.catchUpTime]);
 
   const setPrefs = useCallback((patch: Partial<Prefs>) => {
     setPrefsState((current) => {

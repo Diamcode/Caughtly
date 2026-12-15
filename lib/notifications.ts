@@ -1,13 +1,17 @@
 export const DAILY_BRIEFING_ID = 'caughtly.daily-briefing';
 
-export const DAILY_BRIEFING_HOUR = 9;
-export const DAILY_BRIEFING_MINUTE = 30;
+const FALLBACK_HOUR = 9;
+const FALLBACK_MINUTE = 0;
+
 export const DAILY_BRIEFING_BODY = 'Your Caughtly briefing is ready.';
 export const DAILY_BRIEFING_TITLE = 'Caughtly';
+
+const CATCH_UP_TIME = /^(\d{1,2}):(\d{2})$/;
 
 export type NotificationSyncInput = {
   notificationsEnabled: boolean;
   permissionGranted: boolean;
+  catchUpTime?: string;
 };
 
 export type NotificationSyncPlan =
@@ -21,6 +25,20 @@ export type NotificationSyncPlan =
       body: string;
     };
 
+export function parseCatchUpTime(value: string | undefined): {
+  hour: number;
+  minute: number;
+} {
+  const match = value?.trim().match(CATCH_UP_TIME);
+  if (!match) return { hour: FALLBACK_HOUR, minute: FALLBACK_MINUTE };
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  if (hour > 23 || minute > 59) {
+    return { hour: FALLBACK_HOUR, minute: FALLBACK_MINUTE };
+  }
+  return { hour, minute };
+}
+
 /** One daily local reminder, or none. Never stacks a second identifier. */
 export function dailyBriefingSyncPlan(
   input: NotificationSyncInput
@@ -28,18 +46,20 @@ export function dailyBriefingSyncPlan(
   if (!input.notificationsEnabled || !input.permissionGranted) {
     return { action: 'cancel', identifier: DAILY_BRIEFING_ID };
   }
+  const { hour, minute } = parseCatchUpTime(input.catchUpTime);
   return {
     action: 'reschedule',
     identifier: DAILY_BRIEFING_ID,
-    hour: DAILY_BRIEFING_HOUR,
-    minute: DAILY_BRIEFING_MINUTE,
+    hour,
+    minute,
     title: DAILY_BRIEFING_TITLE,
     body: DAILY_BRIEFING_BODY,
   };
 }
 
 export async function syncDailyBriefingNotification(
-  notificationsEnabled: boolean
+  notificationsEnabled: boolean,
+  catchUpTime?: string
 ): Promise<void> {
   try {
     const Notifications = await import('expo-notifications');
@@ -47,6 +67,7 @@ export async function syncDailyBriefingNotification(
     const plan = dailyBriefingSyncPlan({
       notificationsEnabled,
       permissionGranted: status === 'granted',
+      catchUpTime,
     });
     await Notifications.cancelScheduledNotificationAsync(plan.identifier);
     if (plan.action === 'cancel') return;

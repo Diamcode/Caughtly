@@ -1,12 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import {
-  DAILY_BRIEFING_HOUR,
-  DAILY_BRIEFING_ID,
-  DAILY_BRIEFING_MINUTE,
-  dailyBriefingSyncPlan,
-} from './notifications.ts';
+import { DAILY_BRIEFING_ID, dailyBriefingSyncPlan } from './notifications.ts';
 
 describe('dailyBriefingSyncPlan', () => {
   it('cancels when the user turned notifications off', () => {
@@ -29,28 +24,43 @@ describe('dailyBriefingSyncPlan', () => {
     );
   });
 
-  it('reschedules one 9:30 daily reminder when enabled and granted', () => {
+  it('reschedules at the chosen catch-up time', () => {
     const plan = dailyBriefingSyncPlan({
       notificationsEnabled: true,
       permissionGranted: true,
+      catchUpTime: '18:45',
     });
     assert.equal(plan.action, 'reschedule');
     if (plan.action !== 'reschedule') return;
     assert.equal(plan.identifier, DAILY_BRIEFING_ID);
-    assert.equal(plan.hour, DAILY_BRIEFING_HOUR);
-    assert.equal(plan.minute, DAILY_BRIEFING_MINUTE);
-    assert.equal(plan.hour, 9);
-    assert.equal(plan.minute, 30);
+    assert.equal(plan.hour, 18);
+    assert.equal(plan.minute, 45);
+  });
+
+  it('falls back to 09:00 when the time is missing or invalid', () => {
+    for (const catchUpTime of [undefined, '', '  ', '18:5', '24:00', '9:99', 'noon']) {
+      const plan = dailyBriefingSyncPlan({
+        notificationsEnabled: true,
+        permissionGranted: true,
+        catchUpTime,
+      });
+      assert.equal(plan.action, 'reschedule');
+      if (plan.action !== 'reschedule') continue;
+      assert.equal(plan.hour, 9, catchUpTime ?? 'undefined');
+      assert.equal(plan.minute, 0, catchUpTime ?? 'undefined');
+    }
   });
 
   it('always uses the same identifier so a second schedule cannot stack', () => {
     const on = dailyBriefingSyncPlan({
       notificationsEnabled: true,
       permissionGranted: true,
+      catchUpTime: '09:00',
     });
     const again = dailyBriefingSyncPlan({
       notificationsEnabled: true,
       permissionGranted: true,
+      catchUpTime: '18:45',
     });
     const off = dailyBriefingSyncPlan({
       notificationsEnabled: false,
