@@ -72,18 +72,16 @@ export function BriefingCard(props: BriefingCardProps) {
         {update.title}
       </Text>
 
-      <View style={isBig ? styles.takeawayAccent : undefined}>
-        <Text
-          style={styles.takeaway}
-          numberOfLines={2}
-          ellipsizeMode="tail"
-        >
-          {takeaway.personalized ? (
-            <Text style={styles.takeawayLabel}>For you: </Text>
-          ) : null}
-          {takeaway.text}
-        </Text>
-      </View>
+      <Text
+        style={styles.takeaway}
+        numberOfLines={2}
+        ellipsizeMode="tail"
+      >
+        {takeaway.personalized ? (
+          <Text style={styles.takeawayLabel}>For you: </Text>
+        ) : null}
+        {takeaway.text}
+      </Text>
     </Pressable>
   );
 }
@@ -231,11 +229,6 @@ const styles = StyleSheet.create({
     fontSize: 17,
     lineHeight: 24,
     color: colors.foreground,
-  },
-  takeawayAccent: {
-    borderLeftWidth: 2,
-    borderLeftColor: colors.accent,
-    paddingLeft: 10,
   },
   takeaway: {
     ...typography.body,

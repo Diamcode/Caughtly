@@ -14,14 +14,11 @@ import Animated, {
 } from 'react-native-reanimated';
 import Svg, { G, Path, SvgXml } from 'react-native-svg';
 
-import { CHILL_LAYOUT, CHILL_XML, chillPoseFor } from './chill';
-import { SLEEP_ZS } from './sleepZs';
+import { CHILL_XML, chillPoseFor } from './chill';
+import { SLEEP_VIEWBOX, SLEEP_ZS } from './sleepZs';
 import { WorkingPose } from './WorkingPose';
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
-
-/** Geometric mean of the capy coat bbox, as a fraction of `size`. */
-const BODY_SIZE_RATIO = 0.56;
 
 type Mood = 'working' | 'chill';
 
@@ -93,7 +90,7 @@ function SleepZs({
 }) {
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <Svg width={width} height={height} viewBox={CHILL_LAYOUT.sleep.viewBox}>
+      <Svg width={width} height={height} viewBox={SLEEP_VIEWBOX}>
         <G>
           {SLEEP_ZS.map((z, i) => (
             <SleepZPath key={z.id} d={z.d} delay={i * 380} active={active} />
@@ -102,16 +99,6 @@ function SleepZs({
       </Svg>
     </View>
   );
-}
-
-function chillFrame(size: number, pose: keyof typeof CHILL_LAYOUT) {
-  const layout = CHILL_LAYOUT[pose];
-  const bodyMean = Math.sqrt(layout.bodyW * layout.bodyH);
-  const unit = (size * BODY_SIZE_RATIO) / bodyMean;
-  return {
-    width: layout.sceneW * unit,
-    height: layout.sceneH * unit,
-  };
 }
 
 function ChillIllustration({
@@ -124,19 +111,17 @@ function ChillIllustration({
   active: boolean;
 }) {
   const pose = chillPoseFor(seed);
-  const { width, height } = chillFrame(size, pose);
   return (
-    <View style={{ width, height, overflow: 'visible' }}>
-      <SvgXml xml={CHILL_XML[pose]} width={width} height={height} />
-      {pose === 'sleep' ? <SleepZs width={width} height={height} active={active} /> : null}
+    <View style={{ width: size, height: size, overflow: 'visible' }}>
+      <SvgXml xml={CHILL_XML[pose]} width={size} height={size} />
+      {pose === 'sleep' ? <SleepZs width={size} height={size} active={active} /> : null}
     </View>
   );
 }
 
 /**
- * Working = Figma 20:58. Chill variants = Figma 18:2 (bath) plus
- * sleep/fish/tub from section 171:1860 and read/cushion/blanket/float
- * from section 174:1873.
+ * Working = Figma 20:58. Chill variants are the 220×220 Figma frames
+ * (sleep / fish / bath / plant / read / blanket / float).
  */
 export function Capybara({
   mood,

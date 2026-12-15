@@ -1,6 +1,6 @@
 /** How far back Today can swipe before sending people to Calendar.
- * 6 earlier days + today = 7 calendar days, matching the 7 unique chill poses. */
-export const LOOKBACK_DAYS = 6;
+ * 5 earlier days + today = 6 calendar days, matching the 6 unique chill poses. */
+export const LOOKBACK_DAYS = 5;
 /** Today is the last day. No future pages. */
 export const LOOKAHEAD_DAYS = 0;
 
