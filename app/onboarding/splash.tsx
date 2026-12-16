@@ -78,12 +78,12 @@ export default function OnboardingSplash() {
 const styles = StyleSheet.create({
   host: {
     flex: 1,
-    backgroundColor: colors.background,
+    backgroundColor: colors.splash,
   },
   fill: {
     position: 'absolute',
     left: 0,
-    backgroundColor: colors.background,
+    backgroundColor: colors.splash,
     alignItems: 'center',
     justifyContent: 'center',
   },
