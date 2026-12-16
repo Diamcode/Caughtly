@@ -18,8 +18,8 @@ export default function RoleScreen() {
 
   return (
     <Screen
-      title="What's your role?"
-      subtitle="We'll filter AI tool updates so they match how you work."
+      title="What do you do?"
+      subtitle="Pick up to 2"
       edges={['left', 'right']}
       footer={
         <Button

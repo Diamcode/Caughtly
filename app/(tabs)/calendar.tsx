@@ -17,7 +17,7 @@ import { usePrefs } from '@/context/PrefsProvider';
 import { useEntitlement } from '@/lib/useEntitlement';
 import { useUpdates } from '@/context/UpdatesProvider';
 import { firstUpdateIso } from '@/data/updates';
-import { selectDay } from '@/lib/briefing';
+import { extraUpdates, selectDay } from '@/lib/briefing';
 import {
   canAdvanceMonth,
   canRetreatMonth,
@@ -41,7 +41,7 @@ export default function CalendarScreen() {
   const { isPro } = useEntitlement();
 
   const today = todayIso();
-  const { updates, status, error, refreshing, retry, refresh } = useUpdates();
+  const { updates, status, refreshing, retry, refresh } = useUpdates();
   const catalogLoading = updates.length === 0 && status === 'loading';
   const catalogError = updates.length === 0 && status === 'error';
   const followed = useMemo(
@@ -58,7 +58,9 @@ export default function CalendarScreen() {
         roles: prefs.roles,
         pickedTools: followed,
       });
-      if (day.main.length > 0) dates.add(update.publishedAt);
+      if (day.main.length > 0 || extraUpdates(day).length > 0) {
+        dates.add(update.publishedAt);
+      }
     }
     return dates;
   }, [followed, prefs.roles, updates]);
@@ -98,7 +100,7 @@ export default function CalendarScreen() {
         <View style={styles.empty}>
           <Text style={styles.emptyTitle}>Couldn&apos;t load updates</Text>
           <Text style={styles.emptyBody}>
-            {error ?? 'Check your connection and try again.'}
+            Check your connection and try again.
           </Text>
           <Button label="Try again" onPress={retry} />
         </View>
@@ -189,33 +191,24 @@ export default function CalendarScreen() {
         </View>
       </View>
 
-      {catalogLoading || catalogError ? null : selectedIso ? (
+      {catalogLoading || catalogError ? null : (
         <View style={styles.daySection}>
           <Text style={styles.daySectionTitle}>
             {formatLong(selectedIso)}
           </Text>
-          {selection.main.length === 0 ? (
+          {selection.main.length === 0 && extraUpdates(selection).length === 0 ? (
             <View style={styles.empty}>
               <Text style={styles.emptyTitle}>No updates this day</Text>
-              <Text style={styles.emptyBody}>
-                Your streak of curiosity still counts — check another day.
-              </Text>
+              <Text style={styles.emptyBody}>Try another day.</Text>
             </View>
           ) : (
             <DayBriefing
               iso={selectedIso}
               roles={prefs.roles}
-              selection={{ ...selection, more: [], worthKnowing: null }}
+              selection={selection}
               variant="calendar"
             />
           )}
-        </View>
-      ) : (
-        <View style={styles.empty}>
-          <Text style={styles.emptyTitle}>Pick a day</Text>
-          <Text style={styles.emptyBody}>
-            Highlighted dates have updates in the fake dataset.
-          </Text>
         </View>
       )}
     </Screen>

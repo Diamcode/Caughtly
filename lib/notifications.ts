@@ -57,6 +57,21 @@ export function dailyBriefingSyncPlan(
   };
 }
 
+/** Turn the pref off only after the OS has denied permission. */
+export async function turnOffNotificationsIfDenied(
+  notificationsEnabled: boolean,
+  turnOff: () => void
+): Promise<void> {
+  if (!notificationsEnabled) return;
+  try {
+    const Notifications = await import('expo-notifications');
+    const { status } = await Notifications.getPermissionsAsync();
+    if (status === 'denied') turnOff();
+  } catch {
+    // Web and Expo Go: skip rather than crash prefs load.
+  }
+}
+
 export async function syncDailyBriefingNotification(
   notificationsEnabled: boolean,
   catchUpTime?: string

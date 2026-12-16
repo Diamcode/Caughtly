@@ -5,13 +5,18 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
+import { AppState } from 'react-native';
 
 import { prefsWithoutPro } from '@/lib/entitlement';
 import { loadEntitlement } from '@/lib/useEntitlement';
-import { syncDailyBriefingNotification } from '@/lib/notifications';
+import {
+  syncDailyBriefingNotification,
+  turnOffNotificationsIfDenied,
+} from '@/lib/notifications';
 import {
   DEFAULT_PREFS,
   mergePrefs,
@@ -23,6 +28,7 @@ import {
 
 type PrefsContextValue = {
   prefs: Prefs;
+  hydrated: boolean;
   setPrefs: (patch: Partial<Prefs>) => void;
 };
 
@@ -64,10 +70,8 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  useEffect(() => {
-    if (!hydrated) return;
-    void syncDailyBriefingNotification(prefs.notifications, prefs.catchUpTime);
-  }, [hydrated, prefs.notifications, prefs.catchUpTime]);
+  const prefsRef = useRef(prefs);
+  prefsRef.current = prefs;
 
   const setPrefs = useCallback((patch: Partial<Prefs>) => {
     setPrefsState((current) => {
@@ -77,7 +81,30 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  const value = useMemo(() => ({ prefs, setPrefs }), [prefs, setPrefs]);
+  useEffect(() => {
+    if (!hydrated) return;
+    void syncDailyBriefingNotification(prefs.notifications, prefs.catchUpTime);
+  }, [hydrated, prefs.notifications, prefs.catchUpTime]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    const syncDenied = () => {
+      const current = prefsRef.current;
+      void turnOffNotificationsIfDenied(current.notifications, () => {
+        setPrefs({ notifications: false });
+      });
+    };
+    syncDenied();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') syncDenied();
+    });
+    return () => sub.remove();
+  }, [hydrated, setPrefs]);
+
+  const value = useMemo(
+    () => ({ prefs, hydrated, setPrefs }),
+    [prefs, hydrated, setPrefs]
+  );
 
   return <PrefsContext.Provider value={value}>{children}</PrefsContext.Provider>;
 }

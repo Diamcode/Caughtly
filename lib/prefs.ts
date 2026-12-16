@@ -48,11 +48,6 @@ export function isToolId(value: string): value is ToolId {
   return TOOL_CATALOG.some((tool) => tool.id === value);
 }
 
-export function mergeTools(current: ToolId[], extra?: ToolId | null): ToolId[] {
-  if (!extra || current.includes(extra)) return current;
-  return [...current, extra];
-}
-
 /** Tools the briefing actually filters on — 1 on Free, all on Pro. */
 export function activeTools(prefs: Prefs, isPro: boolean): ToolId[] {
   if (prefs.tools.length === 0) return [];

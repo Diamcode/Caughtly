@@ -5,7 +5,7 @@ import type { Role, Update } from '@/data/types';
 import { cardTakeaway } from '@/lib/briefing';
 import { formatTimeAgo } from '@/data/updates';
 import { getToolColor, getToolInitials } from '@/constants/tools';
-import { colors, fonts, radius, shadow, spacing, typography } from '@/constants/theme';
+import { colors, radius, shadow, spacing, typography } from '@/constants/theme';
 
 type CompactCardProps = {
   compact: true;
@@ -19,7 +19,7 @@ type FullCardProps = {
   compact?: false;
   update: Update;
   roles: Role[];
-  onPress: () => void;
+  onPress?: () => void;
 };
 
 type BriefingCardProps = CompactCardProps | FullCardProps;
@@ -42,21 +42,12 @@ export function BriefingCard(props: BriefingCardProps) {
   }
 
   const { update, roles, onPress } = props;
-  const timeAgo = formatTimeAgo(update.publishedAt, update.publishedHour);
+  const timeAgo = formatTimeAgo(update.publishedAt);
   const isBig = update.impact === 'Big';
   const takeaway = cardTakeaway(update, roles);
 
-  const handlePress = () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    onPress();
-  };
-
-  return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={handlePress}
-      style={({ pressed }) => [styles.card, pressed && styles.pressed]}
-    >
+  const body = (
+    <>
       <View style={styles.metaRow}>
         <View style={styles.toolRow}>
           <ToolChip toolId={update.toolId} toolName={update.toolName} />
@@ -82,6 +73,29 @@ export function BriefingCard(props: BriefingCardProps) {
         ) : null}
         {takeaway.text}
       </Text>
+    </>
+  );
+
+  if (!onPress) {
+    return (
+      <View style={styles.card} pointerEvents="none">
+        {body}
+      </View>
+    );
+  }
+
+  const handlePress = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    onPress();
+  };
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={handlePress}
+      style={({ pressed }) => [styles.card, pressed && styles.pressed]}
+    >
+      {body}
     </Pressable>
   );
 }
@@ -130,24 +144,6 @@ function CompactBriefingCard({
     >
       {body}
     </Pressable>
-  );
-}
-
-type CaughtUpBlockProps = {
-  quiet?: boolean;
-};
-
-export function CaughtUpBlock({ quiet = false }: CaughtUpBlockProps) {
-  return (
-    <View style={styles.caughtUp}>
-      <Text style={styles.caughtUpEmoji}>{quiet ? '🌿' : '☕'}</Text>
-      <Text style={styles.caughtUpTitle}>
-        {quiet
-          ? "Nothing new for you today. You're good."
-          : "That's everything for today."}
-      </Text>
-      <Text style={styles.caughtUpSub}>Next briefing tomorrow at 8:00.</Text>
-    </View>
   );
 }
 
@@ -238,31 +234,6 @@ const styles = StyleSheet.create({
   },
   takeawayLabel: {
     fontWeight: '600',
-    color: colors.mutedForeground,
-  },
-  caughtUp: {
-    marginTop: spacing.xl,
-    backgroundColor: colors.cream,
-    borderRadius: 20,
-    paddingVertical: spacing.xl,
-    paddingHorizontal: spacing.lg,
-    alignItems: 'center',
-    gap: spacing.sm,
-  },
-  caughtUpEmoji: {
-    fontSize: 40,
-    marginBottom: 4,
-  },
-  caughtUpTitle: {
-    fontFamily: fonts.display,
-    fontSize: 22,
-    lineHeight: 30,
-    textAlign: 'center',
-    color: colors.foreground,
-  },
-  caughtUpSub: {
-    ...typography.body,
-    textAlign: 'center',
     color: colors.mutedForeground,
   },
 });

@@ -1,3 +1,4 @@
+import { isIsoDate } from '@/lib/publishedAt';
 import { isToolId } from '@/lib/prefs';
 import { supabase } from '@/lib/supabase';
 
@@ -36,6 +37,8 @@ type UpdateRow = {
 };
 
 export const DEFAULT_ROLE: Role = 'designer';
+
+export { formatTimeAgo } from '@/lib/publishedAt';
 
 /** Newest first, capped so a future ingest can't dump an unbounded catalog. */
 export async function fetchUpdates(): Promise<Update[]> {
@@ -89,24 +92,6 @@ export function getUpdatesGroupedByDate(
   return Array.from(byDate.entries())
     .sort(([a], [b]) => (a < b ? 1 : -1))
     .map(([date, grouped]) => ({ date, items: grouped }));
-}
-
-export function formatTimeAgo(
-  publishedAt: string,
-  publishedHour: number,
-  now = new Date()
-): string {
-  const published = new Date(`${publishedAt}T00:00:00`);
-  published.setHours(publishedHour, 0, 0, 0);
-
-  const diffMs = Math.max(0, now.getTime() - published.getTime());
-  const hours = Math.floor(diffMs / (1000 * 60 * 60));
-
-  if (hours < 1) return 'now';
-  if (hours < 24) return `${hours}h`;
-
-  const days = Math.floor(hours / 24);
-  return days === 1 ? '1d' : `${days}d`;
 }
 
 export function roleLabel(role: Role): string {
@@ -168,7 +153,7 @@ function toUpdate(row: UpdateRow): Update | null {
   }
 
   const publishedAt = String(row.published_at).slice(0, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(publishedAt)) {
+  if (!isIsoDate(publishedAt)) {
     return skipRow(`Bad published_at on ${sourceKey}.`);
   }
 

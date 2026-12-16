@@ -1,5 +1,6 @@
+import { useCallback } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 
 import { MoreMenu } from '@/components/MoreMenu';
@@ -15,24 +16,38 @@ import {
 } from '@/constants/theme';
 import { rolesLabel } from '@/data/updates';
 import { countFollowedUpdatesThisWeek } from '@/lib/briefing';
+import { turnOffNotificationsIfDenied } from '@/lib/notifications';
 import { activeTools, catchUpTimeLabel, toolNames } from '@/lib/prefs';
 import { useEntitlement } from '@/lib/useEntitlement';
 
 export default function SettingsScreen() {
-  const { prefs } = usePrefs();
+  const { prefs, setPrefs } = usePrefs();
   const { isPro } = useEntitlement();
   const { updates } = useUpdates();
+
+  useFocusEffect(
+    useCallback(() => {
+      void turnOffNotificationsIfDenied(prefs.notifications, () => {
+        setPrefs({ notifications: false });
+      });
+    }, [prefs.notifications, setPrefs])
+  );
   const weekCount = countFollowedUpdatesThisWeek(
     updates,
     activeTools(prefs, isPro)
   );
+  const rolesText = prefs.roles.length === 0 ? '' : rolesLabel(prefs.roles);
 
   return (
     <Screen tabClearance>
       <View style={styles.topRow}>
-        <View style={styles.namePill}>
-          <Text style={styles.nameText}>Alex · {rolesLabel(prefs.roles)}</Text>
-        </View>
+        {rolesText ? (
+          <View style={styles.namePill}>
+            <Text style={styles.nameText}>{rolesText}</Text>
+          </View>
+        ) : (
+          <View />
+        )}
         <MoreMenu />
       </View>
 
@@ -42,7 +57,7 @@ export default function SettingsScreen() {
       </Text>
 
       <View style={styles.insightCard}>
-        <Text style={styles.insightTitle}>I&apos;ve been catching up</Text>
+        <Text style={styles.insightTitle}>Your week</Text>
         <View style={styles.statRow}>
           <View style={[styles.stat, { backgroundColor: colors.lavender }]}>
             <Text style={styles.statValue}>{weekCount}</Text>
