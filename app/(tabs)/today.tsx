@@ -261,7 +261,7 @@ function DayBody({
   tools: ToolId[];
   active: boolean;
 }) {
-  const { updates, status, error, refreshing, retry, refresh } = useUpdates();
+  const { updates, status, refreshing, retry, refresh } = useUpdates();
   const tabBarInset = useTabBarInset();
   const bottomPad = spacing.xl + tabBarInset;
   const refreshControl = (
@@ -294,7 +294,7 @@ function DayBody({
         <View style={styles.quietWrap}>
           <Text style={styles.heroCentered}>Couldn&apos;t load updates</Text>
           <Text style={styles.quietSub}>
-            {error ?? 'Check your connection and try again.'}
+            Check your connection and try again.
           </Text>
           <View style={styles.archiveCta}>
             <Button label="Try again" onPress={retry} />

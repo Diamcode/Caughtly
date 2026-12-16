@@ -7,7 +7,6 @@ type SelectableRowProps = {
   title: string;
   detail?: string;
   selected: boolean;
-  locked?: boolean;
   disabled?: boolean;
   /** Checkbox is the Settings → Tools indicator. Other screens keep the checkmark. */
   indicator?: 'check' | 'checkbox';
@@ -18,7 +17,6 @@ export function SelectableRow({
   title,
   detail,
   selected,
-  locked = false,
   disabled = false,
   indicator = 'check',
   onPress,
@@ -26,13 +24,12 @@ export function SelectableRow({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ selected: selected && !locked, disabled: disabled || locked }}
-      accessibilityHint={locked ? 'Locked on the free plan. Opens paywall.' : undefined}
+      accessibilityState={{ selected, disabled }}
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [
         styles.row,
-        selected && !locked && styles.rowSelected,
+        selected && styles.rowSelected,
         disabled && styles.rowDisabled,
         pressed && !disabled && styles.pressed,
       ]}
@@ -41,14 +38,7 @@ export function SelectableRow({
         <Text style={styles.title}>{title}</Text>
         {detail ? <Text style={styles.detail}>{detail}</Text> : null}
       </View>
-      {locked ? (
-        <SymbolView
-          name={{ ios: 'lock.fill', android: 'lock', web: 'lock' }}
-          size={18}
-          tintColor={colors.mutedForeground}
-          weight="semibold"
-        />
-      ) : indicator === 'checkbox' ? (
+      {indicator === 'checkbox' ? (
         <View style={[styles.checkbox, selected && styles.checkboxOn]}>
           {selected ? (
             <SymbolView

@@ -1,4 +1,4 @@
-import type { Role, ToolId } from '@/data/types';
+import type { ToolId } from '@/data/types';
 
 export type ToolCategory = 'assistant' | 'design' | 'engineering' | 'image' | 'productivity';
 
@@ -25,26 +25,6 @@ export const TOOL_CATALOG: ToolInfo[] = [
   },
   { id: 'grokbot', name: 'Grok Bot', subtitle: 'AI teammate', category: 'assistant' },
 ];
-
-export const ROLE_TOOL_DEFAULTS: Record<Role, ToolId[]> = {
-  designer: ['figma', 'chatgpt', 'midjourney'],
-  engineer: ['cursor', 'github-copilot', 'chatgpt'],
-  product: ['chatgpt', 'notion', 'linear'],
-  founder: ['chatgpt', 'claude', 'notion'],
-  marketing: ['chatgpt', 'claude', 'figma'],
-  other: ['chatgpt'],
-};
-
-/** Onboarding defaults for one or two roles. Earlier roles keep their order. */
-export function defaultToolsForRoles(roles: Role[]): ToolId[] {
-  const out: ToolId[] = [];
-  for (const role of roles) {
-    for (const id of ROLE_TOOL_DEFAULTS[role]) {
-      if (!out.includes(id)) out.push(id);
-    }
-  }
-  return out;
-}
 
 export function getToolInfo(id: ToolId): ToolInfo | undefined {
   return TOOL_CATALOG.find((tool) => tool.id === id);

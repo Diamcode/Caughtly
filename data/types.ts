@@ -28,7 +28,7 @@ export type Update = {
   body: string;
   /** ISO date string, e.g. "2026-11-22" */
   publishedAt: string;
-  /** Hour of day 0–23 for “2h ago” on the briefing */
+  /** Hour of day 0–23 from ingest. Display uses the calendar date only. */
   publishedHour: number;
   impact: Impact;
   /** Why it matters, keyed by role */

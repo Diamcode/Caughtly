@@ -39,7 +39,7 @@ export default function EditCatchUpScreen() {
   return (
     <Screen
       title="When should we catch you up?"
-      subtitle="We'll send a short briefing at this time."
+      subtitle="We'll remind you to check your briefing at this time."
       edges={['left', 'right']}
     >
       <View style={styles.picker}>

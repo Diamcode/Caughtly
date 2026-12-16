@@ -65,7 +65,7 @@ export function DateJumpMenu({
             modifiers={[
               buttonStyle('plain'),
               frame({ width: size.width, height: size.height }),
-              opacity(0.02),
+              opacity(0),
             ]}
           >
             <Menu label="Jump to a day" systemImage="calendar.day.timeline.leading">

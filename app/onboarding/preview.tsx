@@ -12,6 +12,7 @@ import { useUpdates } from '@/context/UpdatesProvider';
 import type { Role, ToolId, Update } from '@/data/types';
 import { roleLabel } from '@/data/updates';
 import { compareBriefingUpdates } from '@/lib/briefing';
+import { markOnboardingCompleted } from '@/lib/onboarding';
 
 function toolList(ids: ToolId[]) {
   const names = ids.map((id) => getToolInfo(id)?.name ?? id);
@@ -75,12 +76,16 @@ export default function PreviewScreen() {
 
   const onContinue = () => {
     setPrefs({ trackedTool: prefs.tools[0] ?? null });
-    router.replace('/(tabs)/today');
+    void markOnboardingCompleted()
+      .catch(() => undefined)
+      .then(() => {
+        router.replace('/(tabs)/today');
+      });
   };
 
   return (
     <Screen
-      title="Here's what changed this week for you"
+      title="Here's what's changed for you"
       subtitle={`For ${audience(prefs.roles)} using ${toolList(prefs.tools)}`}
       edges={['left', 'right']}
       footer={<Button label="Continue" onPress={onContinue} />}
@@ -93,12 +98,7 @@ export default function PreviewScreen() {
       ) : null}
       <View style={styles.list}>
         {preview.map((update) => (
-          <BriefingCard
-            key={update.id}
-            update={update}
-            roles={prefs.roles}
-            onPress={() => {}}
-          />
+          <BriefingCard key={update.id} update={update} roles={prefs.roles} />
         ))}
       </View>
     </Screen>

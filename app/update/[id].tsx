@@ -8,7 +8,7 @@ import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { Button } from '@/components/Button';
 import { Screen } from '@/components/Screen';
 import { colors, fonts, radius, spacing, typography } from '@/constants/theme';
-import { getToolColor } from '@/constants/tools';
+import { getToolColor, getToolInitials } from '@/constants/tools';
 import { useBriefingUi } from '@/context/BriefingUiProvider';
 import { usePrefs } from '@/context/PrefsProvider';
 import { useUpdates } from '@/context/UpdatesProvider';
@@ -29,7 +29,7 @@ export default function UpdateDetailScreen() {
   const { prefs } = usePrefs();
   const { isPro } = useEntitlement();
   const { isExpanded } = useBriefingUi();
-  const { updates, status, error, retry } = useUpdates();
+  const { updates, status, retry } = useUpdates();
   const roles = prefs.roles;
   const updateId = typeof id === 'string' ? id : '';
   const update = getUpdateById(updates, updateId);
@@ -46,9 +46,7 @@ export default function UpdateDetailScreen() {
     if (status === 'error') {
       return (
         <Screen title="Update">
-          <Text style={styles.muted}>
-            {error ?? 'Could not load updates.'}
-          </Text>
+          <Text style={styles.muted}>Check your connection and try again.</Text>
           <View style={styles.retry}>
             <Button label="Try again" onPress={retry} />
           </View>
@@ -57,13 +55,13 @@ export default function UpdateDetailScreen() {
     }
     return (
       <Screen title="Not found">
-        <Text style={styles.muted}>No update with id “{updateId}”.</Text>
+        <Text style={styles.muted}>This update isn't available anymore.</Text>
       </Screen>
     );
   }
 
   const forYou = forYouLine(update, roles);
-  const timeAgo = formatTimeAgo(update.publishedAt, update.publishedHour);
+  const timeAgo = formatTimeAgo(update.publishedAt);
   const { ink } = getToolColor(update.toolId);
   const selection = selectDay(updates, update.publishedAt, {
     roles,
@@ -90,7 +88,7 @@ export default function UpdateDetailScreen() {
         <View style={styles.meta}>
           <View style={[styles.chip, { backgroundColor: ink }]}>
             <Text style={styles.chipText}>
-              {update.toolName.slice(0, 2).toUpperCase()}
+              {getToolInitials(update.toolName)}
             </Text>
           </View>
           <Text style={styles.tool}>{update.toolName}</Text>
@@ -176,7 +174,7 @@ export default function UpdateDetailScreen() {
         ) : (
           <View style={styles.nextBlock}>
             <Text style={styles.nextLabel}>Next</Text>
-            <Text style={styles.nextDone}>You&apos;re at the end of today.</Text>
+            <Text style={styles.nextDone}>You&apos;re at the end of this briefing.</Text>
           </View>
         )}
       </Screen>

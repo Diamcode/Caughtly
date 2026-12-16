@@ -15,8 +15,8 @@ import { colors } from '@/constants/theme';
 const HOLD_MS = 1200;
 const REDUCED_HOLD_MS = 1000;
 const FADE_MS = 250;
-/** Same square the native splash plugin uses when imageWidth is unset. */
-const MARK_SIZE = 100;
+/** Same square the native splash plugin uses (`imageWidth`: 120). */
+const MARK_SIZE = 120;
 
 export default function OnboardingSplash() {
   const reduceMotion = useReducedMotion();
@@ -66,7 +66,7 @@ export default function OnboardingSplash() {
         ]}
       >
         <Image
-          source={require('../../assets/images/splash-icon.png')}
+          source={require('../../assets/images/icon.png')}
           resizeMode="contain"
           style={styles.mark}
         />
@@ -78,12 +78,12 @@ export default function OnboardingSplash() {
 const styles = StyleSheet.create({
   host: {
     flex: 1,
-    backgroundColor: colors.accent,
+    backgroundColor: colors.background,
   },
   fill: {
     position: 'absolute',
     left: 0,
-    backgroundColor: colors.accent,
+    backgroundColor: colors.splash,
     alignItems: 'center',
     justifyContent: 'center',
   },

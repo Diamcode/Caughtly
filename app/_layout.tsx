@@ -66,11 +66,11 @@ export default function RootLayout() {
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
             <Stack.Screen
               name="update/[id]"
-              options={{ title: 'Update', presentation: 'card' }}
-            />
-            <Stack.Screen
-              name="paywall"
-              options={{ title: '', presentation: 'modal', headerShown: false }}
+              options={{
+                title: 'Update',
+                presentation: 'card',
+                headerBackButtonDisplayMode: 'minimal',
+              }}
             />
           </Stack>
           </GestureHandlerRootView>

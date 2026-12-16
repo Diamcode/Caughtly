@@ -43,7 +43,7 @@ export default function EditToolsScreen() {
   };
 
   const apply = () => {
-    if (unchanged) return;
+    if (unchanged || shown.tools.length === 0) return;
     confirmBriefingChange(() => {
       setPrefs({ tools: shown.tools, trackedTool: shown.trackedTool });
       showSnackbar('Tools updated');
@@ -56,7 +56,13 @@ export default function EditToolsScreen() {
       title="Which tools do you use?"
       subtitle="Pick the ones you care about. You can change this anytime."
       edges={['left', 'right']}
-      footer={<Button label="Apply" disabled={unchanged} onPress={apply} />}
+      footer={
+        <Button
+          label="Apply"
+          disabled={unchanged || shown.tools.length === 0}
+          onPress={apply}
+        />
+      }
     >
       <View style={styles.list}>
         {TOOL_CATALOG.map((tool) => {

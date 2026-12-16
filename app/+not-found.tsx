@@ -7,9 +7,9 @@ import { colors, typography } from '@/constants/theme';
 export default function NotFoundScreen() {
   return (
     <>
-      <Stack.Screen options={{ title: 'Oops' }} />
-      <Screen title="Screen not found">
-        <Text style={styles.body}>This route doesn’t exist.</Text>
+      <Stack.Screen options={{ title: 'Not found' }} />
+      <Screen title="Not found">
+        <Text style={styles.body}>This page doesn't exist.</Text>
         <Link href="/" style={styles.link}>
           Go home
         </Link>

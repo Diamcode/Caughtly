@@ -10,6 +10,7 @@ export const colors = {
   border: '#E5E1DA',
   card: '#FFFFFF',
   accent: '#D29049',
+  splash: '#D29049',
   accentSoft: '#EDD9C1',
   accentForeground: '#FFFFFF',
   lavender: '#EDD9C1',
