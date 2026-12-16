@@ -10,9 +10,13 @@ export default function Index() {
 
   useEffect(() => {
     let cancelled = false;
-    void readOnboardingCompleted().then((value) => {
-      if (!cancelled) setCompleted(value);
-    });
+    void readOnboardingCompleted()
+      .then((value) => {
+        if (!cancelled) setCompleted(value);
+      })
+      .catch(() => {
+        if (!cancelled) setCompleted(false);
+      });
     return () => {
       cancelled = true;
     };

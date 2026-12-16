@@ -55,7 +55,7 @@ export async function fetchUpdates(): Promise<Update[]> {
     )
     .order('published_at', { ascending: false })
     .order('published_hour', { ascending: true })
-    .limit(200);
+    .limit(600);
 
   if (error) {
     throw new Error(error.message);

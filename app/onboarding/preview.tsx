@@ -76,9 +76,11 @@ export default function PreviewScreen() {
 
   const onContinue = () => {
     setPrefs({ trackedTool: prefs.tools[0] ?? null });
-    void markOnboardingCompleted().then(() => {
-      router.replace('/(tabs)/today');
-    });
+    void markOnboardingCompleted()
+      .catch(() => undefined)
+      .then(() => {
+        router.replace('/(tabs)/today');
+      });
   };
 
   return (
