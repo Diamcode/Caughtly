@@ -78,7 +78,7 @@ export default function OnboardingSplash() {
 const styles = StyleSheet.create({
   host: {
     flex: 1,
-    backgroundColor: colors.splash,
+    backgroundColor: colors.background,
   },
   fill: {
     position: 'absolute',
