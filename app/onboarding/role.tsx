@@ -4,7 +4,6 @@ import { router } from 'expo-router';
 
 import { Button } from '@/components/Button';
 import { Screen } from '@/components/Screen';
-import { defaultToolsForRoles } from '@/constants/tools';
 import { colors, radius, spacing, typography } from '@/constants/theme';
 import { usePrefs } from '@/context/PrefsProvider';
 import type { Role } from '@/data/types';
@@ -29,7 +28,7 @@ export default function RoleScreen() {
             if (selected.length === 0) return;
             setPrefs({
               roles: selected,
-              tools: defaultToolsForRoles(selected),
+              tools: [],
             });
             router.push('/onboarding/tools');
           }}
