@@ -8,7 +8,7 @@ export default function NotFoundScreen() {
   return (
     <>
       <Stack.Screen options={{ title: 'Not found' }} />
-      <Screen title="Not found">
+      <Screen title="Not found" edges={['left', 'right']}>
         <Text style={styles.body}>This page doesn't exist.</Text>
         <Link href="/" style={styles.link}>
           Go home

@@ -30,7 +30,7 @@ import {
 import { usePrefs } from '@/context/PrefsProvider';
 import { useUpdates } from '@/context/UpdatesProvider';
 import type { Role, ToolId } from '@/data/types';
-import { quietDayLine, selectDay } from '@/lib/briefing';
+import { extraUpdates, selectDay } from '@/lib/briefing';
 import {
   buildSwipePages,
   todayIso,
@@ -304,8 +304,9 @@ function DayBody({
     );
   }
 
-  const quiet = selection.main.length === 0 && selection.worthKnowing == null;
+  const quiet = selection.main.length === 0;
   if (quiet) {
+    const extras = extraUpdates(selection);
     const isToday = iso === todayIso();
     return (
       <ScrollView
@@ -326,12 +327,12 @@ function DayBody({
             <CalendarLink />
             .
           </Text>
-          {selection.more.length > 0 ? (
+          {extras.length > 0 ? (
             <View style={styles.quietMore}>
               <MoreUpdates
                 iso={iso}
                 roles={roles}
-                updates={selection.more}
+                updates={extras}
                 variant="today"
               />
             </View>
@@ -352,16 +353,12 @@ function DayBody({
       refreshControl={refreshControl}
     >
       <View style={styles.mascotBlock}>
-        {mainCount > 0 ? (
-          <View style={styles.heroCount}>
-            <OutlinedNumeral value={String(mainCount)} />
-            <Text style={styles.heroCentered}>
-              {mainCount === 1 ? 'thing changed for you' : 'things changed for you'}
-            </Text>
-          </View>
-        ) : (
-          <Text style={styles.heroCentered}>{quietDayLine(roles)}</Text>
-        )}
+        <View style={styles.heroCount}>
+          <OutlinedNumeral value={String(mainCount)} />
+          <Text style={styles.heroCentered}>
+            {mainCount === 1 ? 'thing changed for you' : 'things changed for you'}
+          </Text>
+        </View>
       </View>
 
       <DayBriefing iso={iso} roles={roles} selection={selection} variant="today" />

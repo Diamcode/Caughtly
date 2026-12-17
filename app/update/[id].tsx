@@ -38,14 +38,14 @@ export default function UpdateDetailScreen() {
   if (!update) {
     if (status === 'loading') {
       return (
-        <Screen title="Update">
+        <Screen title="Update" edges={['left', 'right']}>
           <Text style={styles.muted}>Loading updates…</Text>
         </Screen>
       );
     }
     if (status === 'error') {
       return (
-        <Screen title="Update">
+        <Screen title="Update" edges={['left', 'right']}>
           <Text style={styles.muted}>Check your connection and try again.</Text>
           <View style={styles.retry}>
             <Button label="Try again" onPress={retry} />
@@ -54,7 +54,7 @@ export default function UpdateDetailScreen() {
       );
     }
     return (
-      <Screen title="Not found">
+      <Screen title="Not found" edges={['left', 'right']}>
         <Text style={styles.muted}>This update isn't available anymore.</Text>
       </Screen>
     );
@@ -84,7 +84,7 @@ export default function UpdateDetailScreen() {
   return (
     <>
       <Stack.Screen options={{ title: update.toolName }} />
-      <Screen>
+      <Screen edges={['left', 'right']}>
         <View style={styles.meta}>
           <View style={[styles.chip, { backgroundColor: ink }]}>
             <Text style={styles.chipText}>
